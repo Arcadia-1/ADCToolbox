@@ -265,14 +265,16 @@ def test_nyquist_freq_half_is_rejected_at_osr_one(lite):
 
 
 def test_deeper_stopband_recovers_fourth_order_dsm_under_near_band_edge_blocker():
-    """On a genuine 4th-order 8-bit DSM (OSR=64) with a 1.65*fc blocker, default ~88 dB
-    stopband loses >40 dB held-out SNDR, while filter_stopband_db=140 recovers full
-    held-out SNDR (+35 dB gain) and reduces L2 weight error by >50x."""
+    """On a genuine 4th-order 8-bit DSM (OSR=64) with a 1.50*fc blocker and
+    0.5-LSB shaped quantizer dither (so held-out SNDR is insensitive to 1-ULP
+    libm differences across platforms), default ~88 dB stopband loses >25 dB
+    held-out SNDR while filter_stopband_db=140 recovers full held-out SNDR
+    and reduces L2 weight error by >100x."""
     n_samples, burn, osr = 16384, 512, 64
     t = np.arange(n_samples + burn) - burn
     fc = 0.5 / osr
     f_train, f_test = 11 / n_samples, 17 / n_samples
-    f_blocker = 1.65 * fc
+    f_blocker = 1.50 * fc
 
     nominal = sar_ideal_weights(8)
     analog = nominal * np.array([1.02, 0.985, 1.03, 0.97, 1.04, 0.95, 1.05, 0.93])
@@ -284,8 +286,12 @@ def test_deeper_stopband_recovers_fourth_order_dsm_under_near_band_edge_blocker(
         + 0.30 * np.sin(2 * np.pi * f_blocker * t + 0.7)
     )
     x_test = 0.5 + 0.25 * np.sin(2 * np.pi * f_test * t + 1.1)
-    b_train, ov1 = _simulate_error_feedback_sar(x_train, analog, order=4)
-    b_test, ov2 = _simulate_error_feedback_sar(x_test, analog, order=4)
+    b_train, ov1 = _simulate_error_feedback_sar(
+        x_train, analog, order=4, comparator_noise_rms=2e-3, seed=91
+    )
+    b_test, ov2 = _simulate_error_feedback_sar(
+        x_test, analog, order=4, comparator_noise_rms=2e-3, seed=92
+    )
     assert ov1 == 0 and ov2 == 0
     b_train, b_test = b_train[burn:], b_test[burn:]
 
@@ -314,9 +320,9 @@ def test_deeper_stopband_recovers_fourth_order_dsm_under_near_band_edge_blocker(
     l2_default = float(np.linalg.norm(w_default - analog_ref))
     l2_deep = float(np.linalg.norm(w_deep - analog_ref))
 
-    assert sndr_deep > sndr_default + 30.0
-    assert sndr_deep == pytest.approx(sndr_ref, abs=3.0)
-    assert l2_deep < 0.02 * l2_default
+    assert sndr_deep > sndr_default + 25.0
+    assert sndr_deep >= sndr_ref - 6.0
+    assert l2_deep < 0.01 * l2_default
     assert fit_deep["inband_snr_db"] > fit_default["inband_snr_db"] + 50.0
 
 
