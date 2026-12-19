@@ -134,6 +134,8 @@ python 05_debug_digital/exp_d02_cal_weight_sine.py
 | `exp_o01_noise_shaping_spectrum.py` | Noise-shaped quantization spectra |
 | `exp_o02_ifilter_band_analysis.py` | In-band extraction with MATLAB-compatible `ifilter` |
 | `exp_o03_ntfperf_perfosr.py` | NTF theory and performance-vs-OSR sweep |
+| `exp_o04_inband_weight_calibration.py` | Full-band vs in-band weight calibration on a noise-shaping SAR |
+| `exp_o05_oversampling_calibration_limits_and_diagnostics.py` | Stopband depth, tone placement limits, in-band conditioning diagnostics, and auto-frequency robustness |
 
 ### `11_calibration/` - Dither calibration examples
 

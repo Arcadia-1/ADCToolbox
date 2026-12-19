@@ -58,27 +58,17 @@ def _build_harmonic_basis_matrix(
     """Backward-compatible alias for ``_build_harmonic_basis``."""
     return _build_harmonic_basis(n_samples, freq, harmonic_order)
 
-def _dual_basis_lstsq(
+def _solve_dual_basis_core(
     A_common: np.ndarray,
     cos_basis: np.ndarray,
     sin_basis: np.ndarray,
     offset_matrix: np.ndarray,
     deriv_matrix: np.ndarray | None = None,
     verbose: int = 0,
-    fit_filter=None,
+    check_sample_count: bool = False,
+    fixed_basis_choice: int | None = None,
 ) -> tuple[np.ndarray, int, float]:
-    """
-    Core dual-basis solver: tries both cosine=1 and sine=1 assumptions.
-    Returns the solution with the minimum residual.
-    """
-    if fit_filter is not None:
-        A_common = fit_filter.apply(A_common)
-        cos_basis = fit_filter.apply(cos_basis)
-        sin_basis = fit_filter.apply(sin_basis)
-        offset_matrix = fit_filter.apply(offset_matrix)
-        if deriv_matrix is not None:
-            deriv_matrix = fit_filter.apply(deriv_matrix)
-
+    """Solve the cosine=1 and/or sine=1 gauges on already-prepared design blocks."""
     def _solve_system(columns: list[np.ndarray], rhs: np.ndarray, n_protected_prefix: int, n_protected_suffix: int):
         A_full = np.column_stack(columns)
         n_cols = A_full.shape[1]
@@ -91,7 +81,7 @@ def _dual_basis_lstsq(
             active[n_protected_prefix:harm_end] = np.any(harm_block != 0.0, axis=0)
 
         A_active = A_full[:, active]
-        if fit_filter is not None and A_active.shape[0] <= A_active.shape[1]:
+        if check_sample_count and A_active.shape[0] <= A_active.shape[1]:
             raise ValueError("Too few samples remain after calibration filtering for the fit.")
 
         coeffs_active, _, _, _ = lstsq(A_active, rhs)
@@ -102,6 +92,20 @@ def _dual_basis_lstsq(
 
     n_prefix = A_common.shape[1] + offset_matrix.shape[1]
     n_suffix = 0 if deriv_matrix is None else deriv_matrix.shape[1]
+
+    if fixed_basis_choice == 0:
+        columns1 = [A_common, offset_matrix, cos_basis[:, 1:], sin_basis]
+        if deriv_matrix is not None:
+            columns1.append(deriv_matrix)
+        coeffs1, err1 = _solve_system(columns1, -cos_basis[:, 0], n_prefix, n_suffix)
+        return coeffs1, 0, float(err1)
+
+    if fixed_basis_choice == 1:
+        columns2 = [A_common, offset_matrix, sin_basis[:, 1:], cos_basis]
+        if deriv_matrix is not None:
+            columns2.append(deriv_matrix)
+        coeffs2, err2 = _solve_system(columns2, -sin_basis[:, 0], n_prefix, n_suffix)
+        return coeffs2, 1, float(err2)
 
     # Assumption 1: Cosine fundamental is unity
     # Layout: [Weights, Offsets, Cos_harmonics[1:], Sin_harmonics[:], (Derivs)]
@@ -116,7 +120,7 @@ def _dual_basis_lstsq(
     if deriv_matrix is not None:
         columns2.append(deriv_matrix)
     coeffs2, err2 = _solve_system(columns2, -sin_basis[:, 0], n_prefix, n_suffix)
-    
+
     if verbose >= 2:
         print(f"\nDEBUG: err1 (Cos assumption) = {err1:.2e}")
         print(f"DEBUG: err2 (Sin assumption) = {err2:.2e}")
@@ -125,6 +129,43 @@ def _dual_basis_lstsq(
         return coeffs1, 0, float(err1)
     else:
         return coeffs2, 1, float(err2)
+
+
+def _dual_basis_lstsq(
+    A_common: np.ndarray,
+    cos_basis: np.ndarray,
+    sin_basis: np.ndarray,
+    offset_matrix: np.ndarray,
+    deriv_matrix: np.ndarray | None = None,
+    verbose: int = 0,
+    fit_filter=None,
+    *,
+    prefiltered: bool = False,
+    fixed_basis_choice: int | None = None,
+) -> tuple[np.ndarray, int, float]:
+    """
+    Core dual-basis solver: tries both cosine=1 and sine=1 assumptions
+    (or uses ``fixed_basis_choice`` when locking the Gauss-Newton gauge).
+    Returns the solution with the minimum residual.
+    """
+    if fit_filter is not None and not prefiltered:
+        A_common = fit_filter.apply(A_common)
+        cos_basis = fit_filter.apply(cos_basis)
+        sin_basis = fit_filter.apply(sin_basis)
+        offset_matrix = fit_filter.apply(offset_matrix)
+        if deriv_matrix is not None:
+            deriv_matrix = fit_filter.apply(deriv_matrix)
+
+    return _solve_dual_basis_core(
+        A_common,
+        cos_basis,
+        sin_basis,
+        offset_matrix,
+        deriv_matrix=deriv_matrix,
+        verbose=verbose,
+        check_sample_count=fit_filter is not None,
+        fixed_basis_choice=fixed_basis_choice,
+    )
 
 
 def _unpack_harmonic_coefficients(
@@ -172,12 +213,87 @@ def _unpack_harmonic_coefficients(
     return cos_coeffs.reshape(shape), sin_coeffs.reshape(shape)
 
 
+def _build_stacked_harmonic_bases(
+    segment_lengths: np.ndarray,
+    freq_array: np.ndarray,
+    harmonic_order: int,
+    fit_filter=None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Build vertically stacked block-diagonal cosine and sine harmonic bases."""
+    num_datasets = len(segment_lengths)
+    num_harmonic_cols = num_datasets * harmonic_order
+    cos_basis_list = []
+    sin_basis_list = []
+
+    for k in range(num_datasets):
+        n_samples_k = int(segment_lengths[k])
+        cos_basis_k, sin_basis_k = _build_harmonic_basis(
+            n_samples_k, freq_array[k], harmonic_order
+        )
+        if fit_filter is not None and harmonic_order > 1:
+            # Exclude harmonics at or above the lowpass cutoff (0.5/osr):
+            # filtering attenuates stopband columns to ~1e-5..1e-9, which would
+            # let lstsq assign huge unconstrained amplitudes to stopband noise.
+            harmonics = np.arange(1, harmonic_order + 1)
+            out_of_band = (harmonics >= 2) & (harmonics * freq_array[k] >= fit_filter.cutoff)
+            if np.any(out_of_band):
+                cos_basis_k[:, out_of_band] = 0.0
+                sin_basis_k[:, out_of_band] = 0.0
+
+        cos_basis_full = np.zeros((n_samples_k, num_harmonic_cols))
+        sin_basis_full = np.zeros((n_samples_k, num_harmonic_cols))
+        cos_basis_full[:, k * harmonic_order : (k + 1) * harmonic_order] = cos_basis_k
+        sin_basis_full[:, k * harmonic_order : (k + 1) * harmonic_order] = sin_basis_k
+
+        cos_basis_list.append(cos_basis_full)
+        sin_basis_list.append(sin_basis_full)
+
+    return np.vstack(cos_basis_list), np.vstack(sin_basis_list)
+
+
+def _build_per_dataset_offset_matrix(segment_lengths: np.ndarray) -> np.ndarray:
+    """Build block-indicator DC offset matrix (n_samples_total, num_datasets)."""
+    num_datasets = len(segment_lengths)
+    n_samples_total = int(np.sum(segment_lengths))
+    offset_matrix = np.zeros((n_samples_total, num_datasets))
+    row_start = 0
+    for ds_idx, n_samples_k in enumerate(segment_lengths):
+        row_end = row_start + int(n_samples_k)
+        offset_matrix[row_start:row_end, ds_idx] = 1.0
+        row_start = row_end
+    return offset_matrix
+
+
+def _validate_filtered_segment_dof(
+    fit_filter,
+    freq_array: np.ndarray,
+    harmonic_order: int,
+    include_deriv: bool = False,
+) -> None:
+    """Ensure every capture retains more valid samples than per-capture nuisance params."""
+    harmonics = np.arange(1, harmonic_order + 1)
+    for k, (valid_len, freq_k) in enumerate(zip(fit_filter.valid_lengths, freq_array)):
+        active_harm = int(np.count_nonzero((harmonics == 1) | (harmonics * freq_k < fit_filter.cutoff)))
+        # Per-capture effective params: 1 DC + 2*active_harm harmonics + optional deriv.
+        # Dataset 0 also has full 1 + 2*active_harm degrees of freedom because the
+        # shared weight vector can rescale freely in multi-dataset solves.
+        nuisance = 1 + 2 * active_harm + (1 if include_deriv else 0)
+        if int(valid_len) <= nuisance:
+            raise ValueError(
+                f"Too few samples remain after calibration filtering for dataset {k} "
+                f"({int(valid_len)} valid samples <= {nuisance} per-capture fit parameters)."
+            )
+
+
 def _solve_weights_with_known_freq(
     bits_list: list[np.ndarray],
     freq_array: np.ndarray,
     harmonic_order: int,
     verbose: int = 0,
     fit_filter=None,
+    *,
+    bits_filtered: np.ndarray | None = None,
+    offset_filtered: np.ndarray | None = None,
 ) -> tuple[np.ndarray, int, np.ndarray, np.ndarray]:
     """
     Static solve at known frequencies (unified for single/multi datasets).
@@ -208,63 +324,53 @@ def _solve_weights_with_known_freq(
     """
     if fit_filter is not None:
         fit_filter.validate_frequencies(freq_array)
-    num_datasets = len(bits_list)
+        _validate_filtered_segment_dof(
+            fit_filter, freq_array, harmonic_order, include_deriv=False
+        )
     segment_lengths = np.array([bits.shape[0] for bits in bits_list])
-    n_samples_total = sum(segment_lengths)
-    num_harmonic_cols = num_datasets * harmonic_order
-
-    # Stack all bits vertically
-    bits_effective_stacked = np.vstack(bits_list)
-
-    # Build per-dataset harmonic bases with zero-padding
-    cos_basis_list = []
-    sin_basis_list = []
-    
-    for k in range(num_datasets):
-        # Build basis for dataset k
-        n_samples_k = segment_lengths[k]
-        cos_basis_k, sin_basis_k = _build_harmonic_basis(n_samples_k, freq_array[k], harmonic_order)
-        if fit_filter is not None and harmonic_order > 1:
-            # Exclude harmonics at or above the lowpass cutoff (0.5/osr):
-            # filtering attenuates stopband columns to ~1e-5..1e-9, which would
-            # let lstsq assign huge unconstrained amplitudes to stopband noise.
-            harmonics = np.arange(1, harmonic_order + 1)
-            out_of_band = (harmonics >= 2) & (harmonics * freq_array[k] >= fit_filter.cutoff)
-            if np.any(out_of_band):
-                cos_basis_k[:, out_of_band] = 0.0
-                sin_basis_k[:, out_of_band] = 0.0
-
-        # Pad with zeros for other datasets' harmonics
-        cos_basis_full = np.zeros((n_samples_k, num_harmonic_cols))
-        sin_basis_full = np.zeros((n_samples_k, num_harmonic_cols))
-        cos_basis_full[:, k*harmonic_order:(k+1)*harmonic_order] = cos_basis_k
-        sin_basis_full[:, k*harmonic_order:(k+1)*harmonic_order] = sin_basis_k
-
-        cos_basis_list.append(cos_basis_full)
-        sin_basis_list.append(sin_basis_full)
-
-    # Stack bases vertically
-    cos_basis = np.vstack(cos_basis_list)
-    sin_basis = np.vstack(sin_basis_list)
-
-    # Build offset matrix for DC terms
-    offset_matrix = np.zeros((n_samples_total, num_datasets))
-    row_start = 0
-
-    for ds_idx, n_samples_k in enumerate(segment_lengths):
-        row_end = row_start + n_samples_k
-        offset_matrix[row_start : row_end, ds_idx] = 1.0
-        row_start = row_end
-
-    # Solve using dual-basis least-squares
-    coeffs, basis_choice, _ = _dual_basis_lstsq(
-        bits_effective_stacked,
-        cos_basis,
-        sin_basis,
-        offset_matrix,
-        verbose=verbose,
-        fit_filter=fit_filter,
+    bit_width = bits_list[0].shape[1]
+    cos_basis, sin_basis = _build_stacked_harmonic_bases(
+        segment_lengths, freq_array, harmonic_order, fit_filter=fit_filter
     )
+
+    if fit_filter is not None:
+        if bits_filtered is not None:
+            expected_shape = (int(np.sum(fit_filter.valid_lengths)), bit_width)
+            if bits_filtered.shape != expected_shape:
+                raise ValueError(
+                    f"bits_filtered shape {bits_filtered.shape} does not match "
+                    f"expected filtered shape {expected_shape}."
+                )
+            bits_block = bits_filtered
+        else:
+            bits_block = fit_filter.apply(np.vstack(bits_list))
+        offset_block = (
+            offset_filtered
+            if offset_filtered is not None
+            else fit_filter.apply(_build_per_dataset_offset_matrix(segment_lengths))
+        )
+        cos_block = fit_filter.apply(cos_basis)
+        sin_block = fit_filter.apply(sin_basis)
+        coeffs, basis_choice, _ = _dual_basis_lstsq(
+            bits_block,
+            cos_block,
+            sin_block,
+            offset_block,
+            verbose=verbose,
+            fit_filter=fit_filter,
+            prefiltered=True,
+        )
+    else:
+        bits_effective_stacked = np.vstack(bits_list)
+        offset_matrix = _build_per_dataset_offset_matrix(segment_lengths)
+        coeffs, basis_choice, _ = _dual_basis_lstsq(
+            bits_effective_stacked,
+            cos_basis,
+            sin_basis,
+            offset_matrix,
+            verbose=verbose,
+            fit_filter=None,
+        )
 
     return coeffs, basis_choice, cos_basis, sin_basis
 
@@ -277,6 +383,8 @@ def _solve_weights_searching_freq(
     max_iter: int = 100,
     verbose: int = 0,
     fit_filter=None,
+    *,
+    bits_filtered: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, int, np.ndarray, np.ndarray]:
     """
     Iterative frequency refinement using gradient descent (unified for single/multi datasets).
@@ -326,33 +434,66 @@ def _solve_weights_searching_freq(
     num_datasets = len(bits_list)
     segment_lengths = np.array([bits.shape[0] for bits in bits_list])
     bit_width = bits_list[0].shape[1]
-    n_samples_total = sum(segment_lengths)
+    n_samples_total = int(np.sum(segment_lengths))
 
-    freq_array = freq_array_init.copy()
+    freq_array = np.asarray(freq_array_init, dtype=float).copy()
+    if fit_filter is not None:
+        fit_filter.validate_frequencies(freq_array)
+        _validate_filtered_segment_dof(
+            fit_filter, freq_array, harmonic_order, include_deriv=(max_iter > 0)
+        )
     delta_f_array = np.zeros(num_datasets)
-    coeffs = None
-    basis_choice = None
 
-    # Stack all bits vertically
+    # Pre-filter static design blocks (bits and DC offsets) once before the
+    # frequency-search loop so they are not re-convolved every iteration.
     bits_effective_stacked = np.vstack(bits_list)
-
-    # Build derivative columns for each dataset        
-    offset_matrix = np.zeros((n_samples_total, num_datasets))
-
-    row_start = 0
-    for ds_idx, n_samples_k in enumerate(segment_lengths):
-        row_end = row_start + n_samples_k
-        offset_matrix[row_start : row_end, ds_idx] = 1.0
-        row_start = row_end
+    offset_matrix = _build_per_dataset_offset_matrix(segment_lengths)
+    if fit_filter is not None:
+        if bits_filtered is not None:
+            expected_shape = (int(np.sum(fit_filter.valid_lengths)), bit_width)
+            if bits_filtered.shape != expected_shape:
+                raise ValueError(
+                    f"bits_filtered shape {bits_filtered.shape} does not match "
+                    f"expected filtered shape {expected_shape}."
+                )
+            bits_block = bits_filtered
+        else:
+            bits_block = fit_filter.apply(bits_effective_stacked)
+        offset_block = fit_filter.apply(offset_matrix)
+    else:
+        bits_block = bits_effective_stacked
+        offset_block = offset_matrix
 
     for ii in range(max_iter):
         # Update all frequencies
         freq_array = freq_array + delta_f_array
+        if fit_filter is not None:
+            fit_filter.validate_frequencies(freq_array)
+            if harmonic_order > 1:
+                _validate_filtered_segment_dof(
+                    fit_filter, freq_array, harmonic_order, include_deriv=True
+                )
 
-        # Solve for current coefficients
-        coeffs_temp, basis_choice_temp, cos_basis, sin_basis = _solve_weights_with_known_freq(
-            bits_list, freq_array, harmonic_order, verbose=verbose,
+        # Build and filter harmonic bases once per iteration and reuse across
+        # both the static solve and the derivative-augmented solve.
+        cos_basis, sin_basis = _build_stacked_harmonic_bases(
+            segment_lengths, freq_array, harmonic_order, fit_filter=fit_filter
+        )
+        if fit_filter is not None:
+            cos_block = fit_filter.apply(cos_basis)
+            sin_block = fit_filter.apply(sin_basis)
+        else:
+            cos_block = cos_basis
+            sin_block = sin_basis
+
+        coeffs_temp, basis_choice_temp, _ = _dual_basis_lstsq(
+            bits_block,
+            cos_block,
+            sin_block,
+            offset_block,
+            verbose=verbose,
             fit_filter=fit_filter,
+            prefiltered=fit_filter is not None,
         )
 
         # Per-dataset harmonic coefficients; only dataset 0's fundamental is
@@ -364,20 +505,25 @@ def _solve_weights_searching_freq(
         row_start = 0
         harmonic_orders = np.arange(1, harmonic_order + 1)
         for k in range(num_datasets):
-            row_end = row_start + segment_lengths[k]            
-            n_samples_k = segment_lengths[k]
+            n_samples_k = int(segment_lengths[k])
+            row_end = row_start + n_samples_k
 
             # Build coefficient matrices
             cos_coeffs_weighted = cos_coeffs[k] * harmonic_orders
             sin_coeffs_weighted = sin_coeffs[k] * harmonic_orders
 
-            # Compute time and phase grids
+            # Compute time and phase grids. Centering the derivative time grid
+            # at (N - 1) / 2 makes deriv_col_k orthogonal to [cos, sin] (same
+            # linear subspace since the shifted term lies in span{cos, sin}),
+            # eliminating phase rotation in the augmented solve and doubling
+            # the frequency-search convergence basin.
             time_grid = np.arange(n_samples_k)[:, np.newaxis]
+            time_centered = time_grid - 0.5 * (n_samples_k - 1)
             phase_grid = 2.0 * np.pi * freq_array[k] * time_grid * harmonic_orders
 
             # Partial derivatives w.r.t. frequency for this dataset
-            cos_basis_deriv = -2 * np.pi * cos_coeffs_weighted * time_grid * np.sin(phase_grid)
-            sin_basis_deriv = 2 * np.pi * sin_coeffs_weighted * time_grid * np.cos(phase_grid)
+            cos_basis_deriv = -2 * np.pi * cos_coeffs_weighted * time_centered * np.sin(phase_grid)
+            sin_basis_deriv = 2 * np.pi * sin_coeffs_weighted * time_centered * np.cos(phase_grid)
 
             # Sum derivatives for this dataset
             deriv_col_k = np.sum(cos_basis_deriv + sin_basis_deriv, axis=1) / n_samples_k
@@ -389,30 +535,49 @@ def _solve_weights_searching_freq(
             derivative_cols.append(deriv_col_full)
             row_start = row_end
 
-        # Stack all derivative columns horizontally
+        # Stack all derivative columns horizontally and filter once
         deriv_matrix = np.column_stack(derivative_cols)
+        deriv_block = fit_filter.apply(deriv_matrix) if fit_filter is not None else deriv_matrix
 
-        # Solve using dual-basis least-squares
+        # Solve the derivative-augmented Gauss-Newton step in the SAME gauge
+        # (basis_choice_temp) used to construct deriv_block so a mid-step gauge
+        # flip cannot introduce a phase discontinuity or limit cycle.
         coeffs, basis_choice, _ = _dual_basis_lstsq(
-            bits_effective_stacked,
-            cos_basis,
-            sin_basis,
-            offset_matrix,
-            deriv_matrix,
+            bits_block,
+            cos_block,
+            sin_block,
+            offset_block,
+            deriv_block,
             verbose=verbose,
             fit_filter=fit_filter,
+            prefiltered=fit_filter is not None,
+            fixed_basis_choice=basis_choice_temp,
         )
 
-        # Extract frequency corrections (last num_datasets elements).
-        # deriv_matrix was formed using cos_coeffs/sin_coeffs in basis_choice_temp's
-        # gauge (where one fundamental component of dataset 0 is 1). If the
-        # augmented dual-basis solve switched to the other quadrature gauge, the
-        # whole linear equation was divided by gauge_scale (the newly chosen unity
-        # component in the old gauge), so delta_f_raw = (N * delta_f) / gauge_scale.
-        # Multiplying by gauge_scale restores the true signed N * delta_f.
-        gauge_scale = cos_coeffs[0, 0] if basis_choice == 0 else sin_coeffs[0, 0]
+        # Extract per-dataset frequency corrections accounting for any
+        # per-dataset fundamental rescaling between the static solve
+        # (cos_coeffs, sin_coeffs) and the augmented solve (cos_aug, sin_aug).
+        # Because time_centered = time_grid - (N - 1)/2 is symmetric about the
+        # record midpoint and basis_choice matches basis_choice_temp, (ca, sa)
+        # stays phase-aligned with (c0, s0) across |N*delta_f| < 1.
+        cos_aug, sin_aug = _unpack_harmonic_coefficients(
+            coeffs[:-num_datasets], bit_width, num_datasets, harmonic_order, basis_choice
+        )
+        c0, s0 = cos_coeffs[:, 0], sin_coeffs[:, 0]
+        ca0, sa0 = cos_aug[:, 0], sin_aug[:, 0]
+        mag0 = np.hypot(c0, s0)
+        maga = np.hypot(ca0, sa0)
+        proj = c0 * ca0 + s0 * sa0
+        dataset_sign = np.where(proj < 0.0, -1.0, 1.0)
+        valid_scale = (mag0 > 0.0) & (maga > 1e-12 * mag0)
+        inv_alpha = np.where(
+            valid_scale,
+            dataset_sign * mag0 / np.where(valid_scale, maga, 1.0),
+            0.0,
+        )
+
         delta_f_raw = coeffs[-num_datasets:]
-        delta_f_scaled = delta_f_raw * gauge_scale
+        delta_f_scaled = delta_f_raw * inv_alpha
         delta_f_array = delta_f_scaled * learning_rate / segment_lengths
         if fit_filter is not None:
             delta_f_array = fit_filter.bound_frequencies(freq_array + delta_f_array) - freq_array
@@ -420,12 +585,21 @@ def _solve_weights_searching_freq(
             eps = np.finfo(float).eps
             delta_f_array = np.clip(freq_array + delta_f_array, eps, 0.5 - eps) - freq_array
 
-        # Compute gauge-invariant relative error using dataset-0 fundamental norm
-        w0_temp = float(np.hypot(cos_coeffs[0, 0], sin_coeffs[0, 0]))
-        correction = deriv_matrix @ (delta_f_array * segment_lengths)
-        if fit_filter is not None:
-            correction = fit_filter.apply(correction)
-        relerr = np.sqrt(np.mean(correction**2)) / w0_temp if w0_temp > 0 else 0.0
+        # Compute per-dataset scale-invariant relative correction so a small-
+        # amplitude secondary dataset is not prematurely frozen by dataset 0.
+        blk_lengths = (
+            fit_filter.valid_lengths if fit_filter is not None else segment_lengths
+        )
+        relerr = 0.0
+        row_s = 0
+        for k in range(num_datasets):
+            n_k = int(blk_lengths[k])
+            corr_k = deriv_block[row_s : row_s + n_k, k] * (
+                delta_f_array[k] * segment_lengths[k]
+            )
+            row_s += n_k
+            if mag0[k] > 0.0 and n_k > 0:
+                relerr = max(relerr, float(np.sqrt(np.mean(corr_k**2)) / mag0[k]))
 
         if verbose >= 1:
             header = f"[{ii+1:3d}] Iteration - RelErr: [{relerr:.2e}]"
@@ -451,6 +625,12 @@ def _solve_weights_searching_freq(
         eps = np.finfo(float).eps
         freq_array = np.clip(freq_array + delta_f_array, eps, 0.5 - eps)
     coeffs, basis_choice, cos_basis, sin_basis = _solve_weights_with_known_freq(
-        bits_list, freq_array, harmonic_order, verbose=verbose, fit_filter=fit_filter
+        bits_list,
+        freq_array,
+        harmonic_order,
+        verbose=verbose,
+        fit_filter=fit_filter,
+        bits_filtered=bits_block if fit_filter is not None else None,
+        offset_filtered=offset_block if fit_filter is not None else None,
     )
     return freq_array, coeffs, basis_choice, cos_basis, sin_basis

@@ -23,19 +23,38 @@ import pytest
 
 def test_skill_oversampling_calibration_options():
     """Run the OSR calls documented in SKILL.md and the API quick reference."""
-    from adctoolbox import calibrate_weight_sine
+    from pathlib import Path
+    from adctoolbox import calibrate_weight_sine, scale_calibration_output
     from adctoolbox.calibration import calibrate_weight_sine_lite
+    import adctoolbox
 
     n = np.arange(4096)
     freq = 31 / len(n)
     code = np.floor(256 * (0.5 + 0.35 * np.sin(2 * np.pi * freq * n + 1.2))).astype(int)
     bits = (code[:, None] >> np.arange(7, -1, -1)) & 1
     result = calibrate_weight_sine(bits, freq=freq, osr=16)
+    result_deep = calibrate_weight_sine(bits, freq=freq, osr=16, filter_stopband_db=140)
     weights_fast = calibrate_weight_sine_lite(bits, freq, osr=16)
+    weights_deep = calibrate_weight_sine_lite(bits, freq, osr=16, filter_stopband_db=140)
+    scaled = scale_calibration_output(result, target_weights=2.0 ** np.arange(7, -1, -1))
     assert result["calibrated_signal"][0].shape == n.shape
     assert weights_fast.shape == (8,)
+    assert weights_deep.shape == (8,)
     assert np.isfinite(result["inband_snr_db"])
-    assert result["calibration_filter"]["osr"] == 16
+    assert np.isfinite(result["inband_enob"])
+    assert scaled["inband_snr_db"] == result["inband_snr_db"]
+    cf = result["calibration_filter"]
+    assert cf["osr"] == 16
+    assert cf["inband_condition_number"] > 0
+    assert 0.0 < cf["inband_min_retention_ratio"] <= 1.05
+    assert cf["inband_unobservable_bits"].size == 0
+    assert cf["inband_rank_deficient"] is False
+    assert cf["requested_stopband_db"] is None
+    assert result_deep["calibration_filter"]["requested_stopband_db"] == 140.0
+    assert result_deep["calibration_filter"]["stopband_db"] >= 140.0
+    examples_root = Path(adctoolbox.__file__).resolve().parent / "examples" / "10_oversampling"
+    assert (examples_root / "exp_o04_inband_weight_calibration.py").exists()
+    assert (examples_root / "exp_o05_oversampling_calibration_limits_and_diagnostics.py").exists()
 
 
 def test_dither_quickref_public_calls():

@@ -2,13 +2,17 @@
 
 import numpy as np
 from scipy.linalg import lstsq
-from adctoolbox.calibration._calibration_filter import _make_calibration_filter
+from adctoolbox.calibration._calibration_filter import (
+    _make_calibration_filter,
+    _validate_real_scalar,
+)
 
 def calibrate_weight_sine_lite(
     bits: np.ndarray,
     freq: float,
     *,
     osr: float = 1,
+    filter_stopband_db: float | None = None,
 ) -> np.ndarray:
     """
     Minimal calibration at known frequency. Returns normalized weights.
@@ -22,15 +26,37 @@ def calibrate_weight_sine_lite(
     ``osr > 1`` fits a lowpass-filtered residual, using the same finite-record
     FIR as ``calibrate_weight_sine``. Filter both the bit columns and the
     sine/DC reference; returned weights still apply to the original bits.
-    The default ``osr=1`` preserves the unfiltered solve.
+    The default ``osr=1`` preserves the unfiltered solve. Use
+    ``filter_stopband_db`` (40–200 dB, requires ``osr > 1``) when deeper
+    stopband attenuation than the default beta=8.6 (~88 dB at 1.5*fc, ~92 dB
+    peak sidelobes >= 1.7*fc) Kaiser FIR is needed. Unlike
+    ``calibrate_weight_sine``, this minimal solver performs no rank-deficiency
+    or in-band observability patching and expects bit columns to be well-
+    conditioned both full-band and in-band.
     """
-    if freq is None or not np.isfinite(freq) or freq <= 0.0 or freq > 0.5:
+    if freq is None:
         raise ValueError(
-            f"freq must be normalized Fin/Fs in (0, 0.5]; got {freq}. "
+            "freq must be normalized Fin/Fs in (0, 0.5); got None. "
+            "If you have Fin in Hz, pass freq=Fin/Fs instead."
+        )
+    freq_val = _validate_real_scalar(freq, "freq")
+    if freq_val <= 0.0 or freq_val >= 0.5:
+        raise ValueError(
+            f"freq must be normalized Fin/Fs in (0, 0.5); got {freq}. "
             f"If you have Fin in Hz, pass freq=Fin/Fs instead."
         )
-    n_samples, bit_width = bits.shape
-    fit_filter = _make_calibration_filter(osr, [n_samples])
+    freq = freq_val
+    bits_arr = np.asarray(bits, dtype=float)
+    if bits_arr.ndim != 2 or bits_arr.shape[0] == 0 or bits_arr.shape[1] == 0:
+        raise ValueError(
+            f"bits must be a non-empty 2D array (n_samples, n_bits); got shape {bits_arr.shape}."
+        )
+    if not np.all(np.isfinite(bits_arr)):
+        raise ValueError("bits must contain only finite values (no NaN or Inf).")
+    n_samples, bit_width = bits_arr.shape
+    fit_filter = _make_calibration_filter(
+        osr, [n_samples], stopband_db=filter_stopband_db
+    )
     if fit_filter is not None:
         fit_filter.validate_frequencies(freq)
 
@@ -46,15 +72,20 @@ def calibrate_weight_sine_lite(
     # fixing the sine fails for a pure cosine. Solve both and keep the
     # better-conditioned one, as calibrate_weight_sine does.
     offset_col = np.ones((n_samples, 1))
+    bits_block = bits_arr
+    if fit_filter is not None:
+        # Filter the static and trigonometric columns once and reuse across
+        # both quadrature gauges.
+        bits_block = fit_filter.apply(bits_block)
+        offset_col = fit_filter.apply(offset_col)
+        cos_basis = fit_filter.apply(cos_basis)
+        sin_basis = fit_filter.apply(sin_basis)
 
     def solve(unity_basis, other_basis):
-        A = np.column_stack([bits, offset_col, other_basis])
+        A = np.column_stack([bits_block, offset_col, other_basis])
         b = -unity_basis
-        if fit_filter is not None:
-            A = fit_filter.apply(A)
-            b = fit_filter.apply(b)
-            if len(b) <= A.shape[1]:
-                raise ValueError("Too few samples remain after calibration filtering for the fit.")
+        if fit_filter is not None and len(b) <= A.shape[1]:
+            raise ValueError("Too few samples remain after calibration filtering for the fit.")
         solution, _, _, _ = lstsq(A, b)
         return solution, np.linalg.norm(A @ solution - b)
 
