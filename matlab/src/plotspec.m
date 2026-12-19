@@ -148,6 +148,7 @@ function [enob,sndr,sfdr,snr,thd,sigpwr,noi,nsd,h] = plotspec(sig,varargin)
 % Input parsing and validation
 p = inputParser;
 validScalarPosNum = @(x) isnumeric(x) && isscalar(x) && (x > 0);
+validScalarNonNegNum = @(x) isnumeric(x) && isscalar(x) && (x >= 0);
 validScalarPosInt = @(x) isnumeric(x) && isscalar(x) && (x > 0) && (mod(x,1) == 0);
 validInteger = @(x) isnumeric(x) && isscalar(x) && (mod(x,1) == 0);
 validWindow = @(x) (ischar(x) && ismember(x, {'hann', 'rect'})) || isa(x, 'function_handle');
@@ -161,13 +162,13 @@ addParameter(p, 'OSR', 1, validScalarPosNum);
 % Old parameter names (for backward compatibility)
 addParameter(p, 'winType', 'hann', validWindow);
 addParameter(p, 'isPlot', true, validLogical);
-addParameter(p, 'noFlicker', 0, validScalarPosNum);
+addParameter(p, 'noFlicker', 0, validScalarNonNegNum);
 addParameter(p, 'coAvg', 0, @(x)ismember(x, [0, 1]));
 % New parameter names (aliases with higher priority)
 addParameter(p, 'window', 'hann', validWindow);
 addParameter(p, 'maxSignal', NaN, validScalarPosNum);
 addParameter(p, 'disp', NaN, validLogical);
-addParameter(p, 'cutoff', 0, validScalarPosNum);
+addParameter(p, 'cutoff', 0, validScalarNonNegNum);
 addParameter(p, 'averageMode', 'normal', validAvgMode);
 % Other parameters
 addParameter(p, 'sideBin', 'auto', @(x) (isnumeric(x) && isscalar(x) && (x >= 0)) || (ischar(x) && strcmp(x, 'auto')));
@@ -393,17 +394,15 @@ spec = spec(1:Nd2);  % Keep only positive frequencies
 if mod(N_fft, 2) == 0
     spec(end) = spec(end) / 2;  % Nyquist is a one-sided boundary bin
 end
-spec_inband = spec(1:inbandEnd);  % Extract signal band
-
-
-% Remove flicker noise (1/f noise) if requested. The passband for SNDR, SNR
-% and the noise floor starts at the first bin above the cutoff.
+% Remove flicker noise (1/f noise) before slicing the signal band.
+% The passband for SNDR, SNR and the noise floor starts at the first bin above the cutoff.
 passbandStart = 1;
 if cutoffFreq > 0
     cutoffBins = min(ceil(cutoffFreq/Fs*N_fft), Nd2);
     spec(1:cutoffBins) = 0;
     passbandStart = cutoffBins + 1;
 end
+spec_inband = spec(1:inbandEnd);  % Extract signal band
 
 % Find signal bin and refine using parabolic interpolation
 [~, bin] = max(spec_inband);
@@ -646,7 +645,7 @@ Mn = gammaincinv(0.5, n_exponentials) / n_exponentials;
 % passband noise plus distortion behind SNDR. When no bin is left to
 % average, the noise cannot be separated and the estimate is NaN.
 masked = false(1, inbandEnd);
-masked(1:min(sideBin, inbandEnd)) = true;
+masked(1:min(max(sideBin, 1), inbandEnd)) = true;
 masked(max(bin-sideBin,1):min(bin+sideBin,inbandEnd)) = true;
 harm_lobes = false(1, inbandEnd);
 for i = 2:nTHD
@@ -716,7 +715,7 @@ noise_floor_dbfs = pwr - SNR;  % dBFS (negative below 0 dBFS; matches Python noi
 removedBins = max(passbandStart - 1.5, 0);
 noiseBandBins = N_fft/2/OSR - removedBins;
 noiseBandHz = Fs/2/OSR - removedBins*Fs/N_fft;
-if noiseBandBins <= 0
+if n_passband == 0 || noiseBandBins <= 0
     noiseBandBins = NaN;
     noiseBandHz = NaN;
 end
@@ -769,7 +768,7 @@ if(dispPlot)
         elseif(Fin >= 1)
             txt_fin = num2str(Fin,'%.1f');
         else
-            txt_fin = num2str(bin_r/N_fft*Fs,'%.3f');
+            txt_fin = num2str(Fin,'%.3f');
         end
 
         % Display performance metrics

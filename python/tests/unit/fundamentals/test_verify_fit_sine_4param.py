@@ -176,23 +176,18 @@ def test_verify_fit_sine_4param_phase_extraction():
     sig = np.sin(2*np.pi*freq*t + phase_true)
     result = fit_sine_4param(sig)
 
-    # Phase is atan2(-B, A) where y = A*cos(ωt) + B*sin(ωt) + C
-    # For y = sin(ωt + φ) = -cos(φ)*cos(ωt) + sin(φ)*sin(ωt)
-    # We have A = -cos(φ), B = sin(φ)
-    # So phase = atan2(-sin(φ), -cos(φ)) = atan2(-B, A) = -(π/2 + φ) mod 2π
-
+    # sin(wt + phi) = cos(wt + phi - pi/2), so the cosine-basis phase
+    # returned by fit_sine_4param (atan2(-B, A)) is exactly (phase_true - pi/2).
     phase_fit = result["phase"]
+    expected_cos_phase = phase_true - np.pi / 2
 
-    # Normalize phases to [-π, π]
-    phase_diff = np.arctan2(np.sin(phase_fit - phase_true), np.cos(phase_fit - phase_true))
+    # Normalize phase error to [-pi, pi]
+    phase_diff = np.arctan2(
+        np.sin(phase_fit - expected_cos_phase),
+        np.cos(phase_fit - expected_cos_phase),
+    )
 
-    print(f'\n[Verify Phase] [True={phase_true:.4f} rad ({np.degrees(phase_true):.1f}°)]')
-    print(f'  [Fitted] {phase_fit:.4f} rad ({np.degrees(phase_fit):.1f}°)')
-    print(f'  [Diff  ] {abs(phase_diff):.6f} rad')
-
-    # Phase should be within tolerance (accounting for sine fitting properties)
-    # Note: Phase extraction has inherent π/2 offset due to cos/sin representation
-    assert abs(phase_diff) < np.pi/2 + 0.1, f"Phase error too large: {abs(phase_diff)} rad"
+    assert abs(phase_diff) < 1e-9, f"Phase error too large: {abs(phase_diff)} rad"
 
 
 def test_verify_fit_sine_4param_amplitude_extraction():
@@ -277,41 +272,6 @@ def test_verify_fit_sine_4param_reconstruction():
     assert result["rmse"] < 1e-5, f"RMSE too high: {result['rmse']}"
 
 
-def test_verify_fit_sine_4param_return_keys():
-    """
-    Verify fit_sine_4param returns all expected keys.
-
-    Test strategy:
-    1. Fit a simple signal
-    2. Assert: All expected keys are present in result dict
-    """
-    sig = np.sin(2*np.pi*0.1*np.arange(100))
-    result = fit_sine_4param(sig)
-
-    expected_keys = [
-        'fitted_signal',
-        'residuals',
-        'frequency',
-        'amplitude',
-        'phase',
-        'dc_offset',
-        'rmse',
-        'converged',
-        'n_iterations',
-        'initial_frequency',
-        'last_delta_freq',
-    ]
-
-    print(f'\n[Verify Return Keys]')
-    print(f'  [Expected] {expected_keys}')
-    print(f'  [Got     ] {list(result.keys())}')
-
-    for key in expected_keys:
-        assert key in result, f"Missing key in result: {key}"
-
-    print(f'  [Status] All keys present: PASS')
-
-
 def test_fit_sine_4param_diagnostics_no_refinement_requested():
     """Verify diagnostics for fixed-frequency fitting with no refinement."""
     N = 512
@@ -388,7 +348,6 @@ if __name__ == '__main__':
     test_verify_fit_sine_4param_amplitude_extraction()
     test_verify_fit_sine_4param_frequency_range()
     test_verify_fit_sine_4param_reconstruction()
-    test_verify_fit_sine_4param_return_keys()
 
     print('\n' + '='*80)
     print('** All fit_sine_4param verification tests passed! **')

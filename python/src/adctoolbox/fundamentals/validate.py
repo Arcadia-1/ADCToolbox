@@ -51,8 +51,8 @@ def validate_aout_data(aout_data, min_samples=100):
     if data.ndim > 2:
         raise ValueError(f"Analog data must be 1D or 2D, got {data.ndim}D.")
     
-    # Determine sample count based on shape (assuming N x M or just N)
-    n_samples = data.shape[0] if data.ndim == 1 else max(data.shape)
+    # Determine sample count based on shape (N,) or (N_samples, M_channels)
+    n_samples = data.shape[0]
 
     if n_samples < min_samples:
         raise ValueError(f"Insufficient analog samples ({n_samples}), need at least {min_samples}.")
@@ -74,6 +74,10 @@ def validate_dout_data(bits, min_samples=100):
     Expects: (N_samples, N_bits) matrix.
     """
     # Step 1: Basic checks (Reused)
+    # A boolean bit matrix is valid digital data; count it as 0/1 integers.
+    bits = np.asarray(bits)
+    if bits.dtype == bool:
+        bits = bits.astype(np.uint8)
     data = _validate_basic_integrity(bits, name="Digital Data")
 
     # Step 2: Dimension Check

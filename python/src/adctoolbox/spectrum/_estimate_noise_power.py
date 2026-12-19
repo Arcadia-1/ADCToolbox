@@ -23,9 +23,9 @@ def _zeroed_inband_spectrum(
     fundamental_bin: int,
     side_bin: int,
 ) -> np.ndarray:
-    """In-band spectrum with MATLAB plotspec low bins and fundamental lobe cleared."""
+    """In-band spectrum with DC, low bins, and fundamental lobe cleared."""
     spec = spectrum_power[:n_inband].copy()
-    spec[: min(side_bin, n_inband)] = 0.0
+    spec[: min(max(side_bin, 1), n_inband)] = 0.0
     lo = max(fundamental_bin - side_bin, 0)
     hi = min(fundamental_bin + side_bin + 1, n_inband)
     if lo < hi:
@@ -52,7 +52,7 @@ def _noise_regions(
     idx = np.arange(n_inband)
     passband = idx >= passband_start
     masked = np.zeros(n_inband, dtype=bool)
-    masked[: min(side_bin, n_inband)] = True
+    masked[: min(max(side_bin, 1), n_inband)] = True
     lo = max(fundamental_bin - side_bin, 0)
     hi = min(fundamental_bin + side_bin + 1, n_inband)
     if lo < hi:
@@ -127,7 +127,10 @@ def _estimate_noise_power(
         noise_spectrum = _exclude_bins_from_spectrum(
             spectrum_power, bin_idx, harmonic_bins, side_bin, n_inband
         )
+        if passband_start > 0:
+            noise_spectrum[: min(passband_start, n_inband)] = 0.0
         candidate_bins = set(range(n_inband))
+        candidate_bins.difference_update(range(0, min(passband_start, n_inband)))
         candidate_bins.difference_update(range(0, min(side_bin + 1, n_inband)))
         if 1 <= bin_idx < n_inband:
             candidate_bins.difference_update(
@@ -151,7 +154,7 @@ def _estimate_noise_power(
             return np.nan
 
         noise_power = float(np.sum(noise_spectrum))
-        noise_power = max(noise_power, 1e-15) if np.isfinite(noise_power) else np.nan
+        noise_power = max(noise_power, 1e-30) if np.isfinite(noise_power) else np.nan
         if return_parts:
             return noise_power, {"legacy_wide_exclude": noise_power}
         return noise_power
@@ -177,7 +180,7 @@ def _estimate_noise_power(
         return (np.nan, undefined) if return_parts else np.nan
 
     spec_passband = spec[passband]
-    spec_for_floor = spec_passband[np.abs(spec_passband) > 1e-20]
+    spec_for_floor = spec_passband[spec_passband > 0.0]
     if spec_for_floor.size == 0:
         spec_for_floor = spec_passband
 
@@ -197,9 +200,9 @@ def _estimate_noise_power(
     if n_remaining == 0:
         if nf_method == 3:
             warnings.warn(
-                "No passband bins remain outside the DC region, the fundamental lobe "
-                "and the harmonic lobes; SNR, noise_floor_dbfs, and nsd_dbfs_hz are "
-                "undefined for nf_method=3.",
+                "No noise bins remain in the passband outside the DC region, "
+                "the fundamental lobe and the harmonic lobes; SNR, "
+                "noise_floor_dbfs, and nsd_dbfs_hz are undefined for nf_method=3.",
                 RuntimeWarning,
                 stacklevel=2,
             )
@@ -231,7 +234,7 @@ def _estimate_noise_power(
         if not np.isfinite(noise_power):
             return (np.nan, parts) if return_parts else np.nan
 
-    noise_power = max(float(noise_power), 1e-15)
+    noise_power = max(float(noise_power), 1e-30)
     if return_parts:
         return noise_power, parts
     return noise_power

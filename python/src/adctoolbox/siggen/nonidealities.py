@@ -7,7 +7,6 @@ for applying various ADC non-idealities to a base sine wave signal.
 
 import numpy as np
 from scipy import signal as scipy_signal
-from scipy.interpolate import CubicSpline
 
 class ADC_Signal_Generator:
     """
@@ -82,22 +81,26 @@ class ADC_Signal_Generator:
         
         Logic:
         - Case 1 (Source Generation): If input_signal is None, regenerates from scratch (Perfect Precision).
-        - Case 2 (Chain Processing): If input is provided, uses Cubic Spline interpolation (Preserves previous errors).
+        - Case 2 (Chain Processing): If input is provided, adds the error that the
+          same jitter causes on the generator's own sine (Preserves previous errors).
         """
         # 1. Generate timing jitter
         t_jitter = np.random.randn(self.N) * jitter_rms
 
+        total_phase = 2 * np.pi * self.Fin * (self.t + t_jitter)
         if input_signal is None:
             # Case 1: Perfect mathematical generation (No interpolation error)
-            total_phase = 2 * np.pi * self.Fin * (self.t + t_jitter)
             return self.A * np.sin(total_phase) + self.DC
         else:
-            # Case 2: High-precision interpolation (Preserves previous distortions) 
-            signal = input_signal.copy()
-            t_sample = self.t + t_jitter
-            # Cubic Spline is much better than linear interp for preserving SNR
-            cs = CubicSpline(self.t, signal)
-            return cs(t_sample)
+            # Case 2: The input is only known at the sampling instants, so its
+            # value at t + jitter cannot be interpolated from the samples: near
+            # Nyquist a spline through them has the wrong slope, and above
+            # Nyquist it follows the alias. The carrier is known exactly, so
+            # add the sampling error of the carrier instead. Jitter acting on
+            # the earlier, much smaller error terms is second order.
+            nominal_phase = 2 * np.pi * self.Fin * self.t
+            jitter_error = self.A * (np.sin(total_phase) - np.sin(nominal_phase))
+            return input_signal + jitter_error
 
     def apply_static_nonlinearity(self, input_signal=None, k2=0, k3=0, k4=0, k5=0):
         """Applies static nonlinear distortion to the signal using direct polynomial coefficients (k2 to k5)."""
@@ -185,9 +188,9 @@ class ADC_Signal_Generator:
         """Apply memory effect (charge injection). The previous MSB decision leaks back to the input.
         Params: input_signal, memory_strength (default 0.009)."""
         signal = self._resolve_signal(input_signal)
-        # Quantize into MSB (4-bit coarse) and LSB (12-bit fine) stages
+        # Quantize into MSB (4-bit coarse) and LSB (12-bit fine -> 16-bit total) stages
         msb = np.floor(signal * 2**4) / 2**4
-        lsb = np.floor((signal - msb) * 2**12) / 2**12
+        lsb = np.floor((signal - msb) * 2**16) / 2**16
 
         # Apply memory effect from previous MSB
         msb_shifted = np.roll(msb, shift=1)
@@ -233,9 +236,12 @@ class ADC_Signal_Generator:
         signal = self._resolve_signal(input_signal)
         signal_ac = signal - self.DC
 
-        # Quantize into MSB and LSB stages
+        # Quantize into MSB (coarse) and LSB (fine) stages:
+        # residue signal_ac - msb spans [0, 2^-msb_bits), so fine quantization
+        # with lsb_bits uses step 2^-(msb_bits + lsb_bits).
+        total_bits = msb_bits + lsb_bits
         msb = np.floor(signal_ac * 2**msb_bits) / 2**msb_bits
-        lsb = np.floor((signal_ac - msb) * 2**lsb_bits) / 2**lsb_bits
+        lsb = np.floor((signal_ac - msb) * 2**total_bits) / 2**total_bits
 
         if mode == "coarse_path":
             return msb * relative_gain + lsb + self.DC
@@ -274,9 +280,10 @@ class ADC_Signal_Generator:
         for n in range(self.N):
             v_in_ac = signal_ac[n]
             
-            # Coarse Quantization (V_DAC)
+            # Coarse Quantization (V_DAC) and fine LSB quantization
+            total_bits = msb_bits + lsb_bits
             v_msb_code = np.floor(v_in_ac * 2**msb_bits) / 2**msb_bits            
-            v_lsb_code = np.floor((v_in_ac - v_msb_code) * 2**lsb_bits) / 2**lsb_bits
+            v_lsb_code = np.floor((v_in_ac - v_msb_code) * 2**total_bits) / 2**total_bits
 
             G_dynamic = relative_gain + coeff_3 * (v_dynamic_state_prev_ac ** 2)
             if mode == "coarse_path":
@@ -305,12 +312,15 @@ class ADC_Signal_Generator:
         signal = self._resolve_signal(input_signal)
         signal_ac = signal - self.DC
 
-        # Calculate Vref droop using IIR filter to simulate exponential decay
+        # Calculate normalized Vref droop using unit-DC-gain IIR decay.
+        # Since ADC output scales as Vin / Vref, a Vref drop of vref_droop
+        # amplifies the measured signal by 1 / (1 - vref_droop).
         current_kick = droop_strength * np.abs(signal_ac)
         decay = np.exp(-1.0 / settling_tau)
         from scipy.signal import lfilter
-        vref_droop = lfilter([1], [1, -decay], current_kick)
-        signal_settled = signal_ac * (1.0 - vref_droop)
+        vref_droop = lfilter([1.0 - decay], [1.0, -decay], current_kick)
+        vref_droop = np.clip(vref_droop, -0.5, 0.5)
+        signal_settled = signal_ac / (1.0 - vref_droop)
 
         return signal_settled + self.DC
 

@@ -92,6 +92,9 @@ def compute_spectrum(
             )
         side_bin = None
 
+    if not np.isfinite(osr) or osr < 1:
+        raise ValueError(f"osr must be finite and >= 1, got {osr}")
+
     data_normalized = _prepare_fft_input(data, max_scale_range)
     M, N = data_normalized.shape
     n_inband = rfft_inband_bin_count(N, osr)
@@ -100,10 +103,18 @@ def compute_spectrum(
     data_windowed = data_normalized * window_vector
 
     if coherent_averaging:
-        power_spectrum, complex_spectrum, n_averaged = _coherent_average(data_windowed, osr)
+        power_spectrum, complex_spectrum, n_averaged = _coherent_average(
+            data_windowed, osr, lobe_half_width=_get_default_side_bin(win_type),
+        )
     else:
+        # Leave out all-zero records, as the coherent path and MATLAB plotspec
+        # do. Averaging them in would scale every power down by the fraction
+        # of empty records.
+        nonzero_runs = np.max(np.abs(data_windowed), axis=1) >= 1e-10
+        if np.any(nonzero_runs):
+            data_windowed = data_windowed[nonzero_runs]
         power_spectrum, complex_spectrum = _power_average(data_windowed)
-        n_averaged = M
+        n_averaged = data_windowed.shape[0]
 
     power_correction = _calculate_power_correction(window_gain, equiv_noise_bw_factor)
     power_spectrum = power_spectrum * power_correction
@@ -123,8 +134,8 @@ def compute_spectrum(
             warnings.warn(f"cutoff_freq [{cutoff_freq} Hz] exceeds Nyquist.")
         if verbose >= 2:
             print(f"Applying cutoff frequency: [{cutoff_freq} Hz], cut bin [0:{cutoff_bin}]")
-        power_spectrum[:cutoff_bin] = 1e-20
-        power_spectrum_db = 10 * np.log10(power_spectrum)
+        power_spectrum[:cutoff_bin] = 0.0
+        power_spectrum_db = 10 * np.log10(power_spectrum + 1e-20)
         if complex_spectrum is not None:
             complex_spectrum[:cutoff_bin] = 0j
 
@@ -202,18 +213,19 @@ def compute_spectrum(
         sfdr_dbc = np.nan
 
     spec_sndr = power_spectrum.copy()
-    spec_sndr[: min(side_bin, len(spec_sndr))] = 0.0
+    spec_sndr[: min(max(side_bin, 1), len(spec_sndr))] = 0.0
     spec_sndr[:passband_start] = 0.0
     lo = max(fundamental_bin - side_bin, 0)
     hi = min(fundamental_bin + side_bin + 1, n_inband)
     if lo < hi:
         spec_sndr[lo:hi] = 0.0
     noi_sndr = float(np.sum(spec_sndr[:n_inband]))
-    if passband_start < n_inband:
-        sndr_dbc = 10 * np.log10(sig_linear / (noi_sndr + 1e-20))
+    if sig_linear > 0 and passband_start < n_inband:
+        sndr_dbc = 10 * np.log10(sig_linear / (noi_sndr + 1e-30))
+        enob = (sndr_dbc - 1.76) / 6.02
     else:
         sndr_dbc = np.nan
-    enob = (sndr_dbc - 1.76) / 6.02
+        enob = np.nan
 
     noise_result = _estimate_noise_power(
         spectrum_power=power_spectrum,
@@ -229,7 +241,7 @@ def compute_spectrum(
     )
     noise_power, noise_parts = noise_result
 
-    if np.isfinite(noise_power):
+    if sig_linear > 0 and np.isfinite(noise_power) and noise_power > 0:
         snr_dbc = 10 * np.log10(sig_linear / noise_power)
         noise_floor_dbfs = sig_pwr_dbfs - snr_dbc
     else:
@@ -242,7 +254,7 @@ def compute_spectrum(
     removed_bins = max(passband_start - 0.5, 0)
     noise_bandwidth_bins = N / (2 * osr) - removed_bins
     noise_bandwidth_hz = fs / (2 * osr) - removed_bins * fs / N
-    if noise_bandwidth_bins <= 0:
+    if passband_start >= n_inband or noise_bandwidth_bins <= 0:
         noise_bandwidth_bins = np.nan
         noise_bandwidth_hz = np.nan
 

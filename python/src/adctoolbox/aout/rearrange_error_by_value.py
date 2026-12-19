@@ -12,7 +12,7 @@ def rearrange_error_by_value(
     n_bins: int = 100,
     clip_percent: float = 0.01,
     value_range: tuple[float, float | None] = None,
-    max_iterations: int = 1,
+    max_iterations: int = 100,
     tolerance: float = 1e-9,
     return_fit: bool = False,
 ) -> dict[str, Any]:
@@ -66,8 +66,10 @@ def rearrange_error_by_value(
     if norm_freq is None or np.isnan(norm_freq):
         fit_res = fit_sine_4param(signal, **fit_kwargs)
         norm_freq = fit_res['frequency']
-    else:        
+    else:
         fit_res = fit_sine_4param(signal, frequency_estimate=norm_freq, **fit_kwargs)
+        # Report the frequency the fit ended on, not the caller's estimate.
+        norm_freq = fit_res['frequency']
 
     fitted_signal = fit_res['fitted_signal']
     error = signal - fitted_signal
@@ -90,13 +92,16 @@ def rearrange_error_by_value(
     # Compute statistics using vectorized operations
     count_per_bin = np.bincount(valid_indices, minlength=n_bins)
     sum_err_per_bin = np.bincount(valid_indices, weights=valid_error, minlength=n_bins)
-    sum_sq_err_per_bin = np.bincount(valid_indices, weights=valid_error**2, minlength=n_bins)
 
     with np.errstate(divide='ignore', invalid='ignore'):
-        # INL Profile
+        # INL Profile (deterministic mean error per value bin)
         error_mean = np.where(count_per_bin > 0, sum_err_per_bin / count_per_bin, np.nan)
-        # Noise Profile
-        error_rms = np.where(count_per_bin > 0, np.sqrt(sum_sq_err_per_bin / count_per_bin), np.nan)
+
+    # Noise Profile: standard deviation around each bin's deterministic mean
+    centered_error = valid_error - error_mean[valid_indices]
+    sum_centered_sq = np.bincount(valid_indices, weights=centered_error**2, minlength=n_bins)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        error_rms = np.where(count_per_bin > 0, np.sqrt(sum_centered_sq / count_per_bin), np.nan)
 
     result = {
         'error_mean': error_mean,

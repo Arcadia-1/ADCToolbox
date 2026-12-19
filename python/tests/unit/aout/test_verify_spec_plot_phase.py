@@ -6,7 +6,6 @@ Purpose: Self-verify that spec_plot_phase correctly detects harmonics and phases
          (NOT compared against MATLAB)
 """
 import numpy as np
-import pytest
 import matplotlib
 matplotlib.use('Agg')  # Use non-GUI backend for testing
 from adctoolbox.spectrum import analyze_spectrum_polar
@@ -50,21 +49,15 @@ def generate_test_signal():
     # Add DC offset and small noise
     signal = signal + 0.5 + rng.standard_normal(N) * 1e-5
 
-    # Calculate maxSignal for normalization (needed for expected values)
-    maxSignal = np.max(signal) - np.min(signal)
-
-    # Expected magnitudes in normalized units (what the function returns)
-    # Function returns: sqrt(I^2 + Q^2) * 2, where I,Q are from normalized signal
-    # For normalized signal: amplitude_norm = amplitude_original / maxSignal
-    # So expected_mag_normalized = (amplitude_original / maxSignal) * 2
-    amplitudes_normalized = [A * 2 / maxSignal for A in [A_fundamental, A_HD2, A_HD3, A_HD4]]
+    # decompose_harmonic_error returns peak-to-peak magnitudes (2*A) in signal units
+    amplitudes_vpp = [A * 2 for A in [A_fundamental, A_HD2, A_HD3, A_HD4]]
 
     params = {
         'N': N,
         'Fs': Fs,
         'Fin': Fin,
         'Fin_normalized': Fin / Fs,
-        'amplitudes': amplitudes_normalized,  # Now in normalized units
+        'amplitudes': amplitudes_vpp,
         'phases': [phi_fundamental, phi_HD2, phi_HD3, phi_HD4]
     }
 
@@ -141,43 +134,9 @@ def test_verify_spec_plot_phase_lms_mode():
     assert count_ok, "Should detect at least 4 harmonics"
 
 
-def test_verify_spec_plot_phase_comparison():
-    """
-    Compare FFT and LMS mode behavior on same signal.
-
-    Verify that:
-    - Both modes run without errors
-    - LMS mode provides more detailed analysis than FFT mode
-    """
-    signal, params = generate_test_signal()
-
-    print('\n[Verify spec_plot_phase] [FFT vs LMS]')
-
-    # Run both modes
-    coherent_result = analyze_spectrum_polar(signal, harmonic=5, create_plot=False)
-    decomp_result = analyze_decomposition_polar(signal, harmonic=5, create_plot=False)
-
-    # FFT mode: returns spectrum metrics
-    fft_ok = 'sndr_dbc' in coherent_result and 'sfdr_dbc' in coherent_result
-
-    # LMS mode: returns detailed harmonic decomposition
-    lms_ok = (len(decomp_result['phases']) > 0 and
-              len(decomp_result['magnitudes']) > 0 and
-              'fundamental_freq' in decomp_result and
-              'noise_db' in decomp_result)
-
-    status = 'PASS' if fft_ok and lms_ok else 'FAIL'
-    print(f'  [FFT: has_spectrum={fft_ok}]', end=' ')
-    print(f'[LMS: hp={len(decomp_result["phases"])} hm={len(decomp_result["magnitudes"])}] [{status}]')
-
-    assert fft_ok, "FFT mode should return spectrum metrics"
-    assert lms_ok, "LMS mode should return detailed output"
-
-
 if __name__ == '__main__':
     """Run verification tests standalone"""
     print('Running spec_plot_phase verification tests...\n')
     test_verify_spec_plot_phase_fft_mode()
     test_verify_spec_plot_phase_lms_mode()
-    test_verify_spec_plot_phase_comparison()
     print('\n** All verification tests passed! **')

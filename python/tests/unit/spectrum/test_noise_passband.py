@@ -229,7 +229,57 @@ def test_cutoff_above_the_band_edge_leaves_metrics_undefined():
     x = AMPLITUDE * np.sin(2 * np.pi * 101 * np.arange(N) / N)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        metrics = compute_spectrum(x, max_scale_range=[-1, 1], osr=4, cutoff_freq=0.2)["metrics"]
+        result = compute_spectrum(x, max_scale_range=[-1, 1], osr=4, cutoff_freq=0.2)
+    metrics = result["metrics"]
 
     for key in ("sndr_dbc", "enob", "snr_dbc", "noise_floor_dbfs", "nsd_dbfs_hz"):
         assert np.isnan(metrics[key]), key
+    assert np.isnan(result["plot_data"]["noise_bandwidth_bins"])
+
+
+def test_side_bin_zero_still_masks_dc_in_exclude_fill():
+    spectrum_power = np.ones(100)
+    spectrum_power[0] = 0.0
+    spectrum_power[10] = 50.0
+    spectrum_power[20] = 5.0
+
+    noise, parts = _parts(
+        spectrum_power,
+        n_inband=100,
+        bin_idx=10,
+        harmonic_bins=np.array([20]),
+        side_bin=0,
+    )
+
+    assert parts["exclude_direct"] == pytest.approx(97.0)
+    assert parts["exclude_extrapolated"] == pytest.approx(1.0)
+    assert noise == pytest.approx(98.0)
+
+
+@pytest.mark.parametrize("nf_method", [0, 1, 2, 3])
+def test_ultra_low_noise_floor_preserves_nsd_with_cutoff(nf_method):
+    # Noise power per bin is ~1e-24 (far below 1e-20); cutoff passband scaling
+    # must preserve ultra-high-dynamic-range tracking without dropping bins.
+    rng = np.random.default_rng(7)
+    amp = 1e-6
+    noise = rng.normal(0, amp / np.sqrt(2) * 1e-4, N)
+    x = amp * np.sin(2 * np.pi * 2809 * np.arange(N) / N + 0.4) + noise
+
+    without = _spectrum(x, nf_method, side_bin=1)["metrics"]["nsd_dbfs_hz"]
+    with_cutoff = _spectrum(x, nf_method, cutoff_bin=N // 8, side_bin=1)["metrics"]["nsd_dbfs_hz"]
+
+    assert with_cutoff == pytest.approx(without, abs=0.2)
+
+
+def test_fractional_osr_empty_passband_and_method4_are_undefined():
+    x = 0.5 * np.sin(2 * np.pi * 5 * np.arange(100) / 100)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res0 = compute_spectrum(x, osr=3, cutoff_freq=0.17, assumed_sig_pwr_dbfs=0.0)
+        res4 = compute_spectrum(x, osr=3, nf_method=4, cutoff_freq=0.17)
+
+    assert np.isnan(res0["plot_data"]["noise_bandwidth_bins"])
+    for key in ("sndr_dbc", "enob", "snr_dbc", "noise_floor_dbfs", "nsd_dbfs_hz"):
+        assert np.isnan(res0["metrics"][key]), key
+    assert np.isnan(res4["metrics"]["snr_dbc"])
+    assert np.isnan(res4["metrics"]["nsd_dbfs_hz"])

@@ -7,6 +7,200 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `build_calibration_features` returns a `layout` entry (channel count and
+  history). `fit_calibration_polynomial`, `fit_calibration_mlp` and
+  `apply_calibration` accept that dict in place of the bare matrix, store the
+  layout in the model and reject features built with another layout. Two
+  channels with history 1 and one channel with history 3 both have four
+  columns, and a model for one was applied to the other without an error.
+  Bare matrices and models saved earlier keep working unchanged.
+
+### Changed
+- `fit_sine_4param` and every analysis that calls it (`analyze_error_pdf`,
+  `analyze_error_spectrum`, `analyze_error_autocorr`,
+  `analyze_error_envelope_spectrum`, `analyze_error_by_phase`,
+  `analyze_error_by_value`, the harmonic decompositions, `fit_static_nonlin`,
+  `estimate_frequency`, `sweep_performance_vs_osr`) now refine the frequency
+  until it converges: `max_iterations` defaults to 100 instead of 1, as in
+  MATLAB `sinfit`. Typical fits stop after 2 to 5 iterations. The default call
+  no longer raises "did not converge in 1 iterations".
+- `estimate_frequency(..., frequency_estimate=...)` takes the estimate in the
+  units of `fs` (Hz when `fs` is in Hz). It was read as cycles per sample
+  whatever `fs` was, so a value in Hz returned a frequency of about 1e17 Hz.
+- `sweep_performance_vs_osr` raises `ValueError` for several records instead
+  of concatenating them (four 60 dB records read as -2 dB SNDR).
+
+### Fixed
+- `fit_sine_4param` returned the amplitude and phase of the linearized step at
+  the previous frequency. With the old single-step default a clean
+  non-coherent tone kept a residual of up to -29 dBc (N=256) or -75 dBc
+  (N=1024), which the error analyses reported as ADC error: the error PDF of
+  an ideal 14-bit tone with 12.6 cycles read 1.43 LSB rms instead of 0.29.
+  A, B and C are now the least-squares solution at the returned frequency.
+- `fit_sine_4param` no longer returns a fit that is worse than its starting
+  point (chirps, noise) or runs to the frequency limit with an amplitude of
+  several hundred thousand (odd-length records with the tone in the top bin,
+  less than one cycle in the record). It falls back to the initial estimate,
+  sets `converged=False` and warns. The FFT start now includes the top bin.
+- `fit_static_nonlin` returned `k2/g` and `k3/g^2`, with
+  `g = 1 + 0.75*k3*A^2` the gain of the cubic term on the fundamental
+  (true 0.10/-0.30 at A=1 read 0.129/-0.499), and was biased on records with a
+  non-integer number of cycles (k2 12 % high at 7.4 cycles).
+- `calibrate_weight_sine_lite` returned near-zero weights for an input sine
+  starting at zero phase, and 110 LSB of error at phase pi. It now solves both
+  quadrature gauges like `calibrate_weight_sine`.
+- `calibrate_weight_sine` with a per-record `freq` array that mixes known
+  values and 0 placeholders returned all-zero weights with `snr_db` of 200.
+  Placeholders are now estimated. A 0-d array `freq` no longer raises, and the
+  residual SNR is NaN, not 200 dB, when there is no reconstructed signal.
+- In-band weight calibration (`osr > 1`) with an automatic frequency started
+  the tone search up to 0.93 bin away when the tone sat just below the cutoff.
+- `analyze_overflow` missed all-ones codes at some bit positions with
+  non-integer weights (0 % instead of 1.19 %), because of an exact float
+  comparison.
+- `scale_calibration_output(target_weights=...)` doubled the scale when a bit
+  never toggled in the capture.
+- Coherent averaging with any window other than rectangular lost the window's
+  side bins across runs: signal power read 1.7 dB low with Hann (the default),
+  3 dB with Blackman-Harris and 5 dB with Kaiser, and SNR dropped with it.
+  MATLAB `plotspec` has the same alignment and is not changed here.
+- Auto `side_bin` was cut to the distance from DC or from the band edge, so
+  part of the tone's own lobe counted as distortion (Blackman-Harris tone at
+  bin 2: SNDR 38.9 dB for a 60 dB capture; OSR 16 near the band edge: 16.9 dB).
+- `compute_spectrum` on integer codes with no declared range overflowed in
+  the input dtype (int16 codes: signal at +20.7 dBFS). `max_scale_range` now
+  also accepts a NumPy array, and power averaging skips all-zero records as
+  coherent averaging already did.
+- `ADC_Signal_Generator.apply_jitter(input_signal=...)` under-applied jitter
+  near and above Nyquist (SNR 10 dB too high at fin/fs = 0.45, 19 dB at 0.9).
+- `analyze_error_by_value` without `value_range` dropped or collapsed signals
+  outside [0, 1], [-0.5, 0.5] and [-1, 1] (1.2 +/- 0.7 V lost 40 % of its
+  samples; a +/-5 mV signal filled 2 of 100 bins).
+- `analyze_error_by_phase` and `analyze_error_by_value` report the fitted
+  frequency in `norm_freq`, not the caller's estimate.
+- `validate_dout_data` accepts a boolean bit matrix; `predict_spurs` raises
+  the intended `ValueError` when `fin` is missing.
+- `calibrate_foreground` (time-interleaved) corrected skew with a delay at
+  each sub-ADC's own rate `fs/M`. An input above `fs/(2M)` is aliased inside
+  one channel, so the correction did almost nothing there: 58 to 75 dB of SFDR
+  for 1 ps of skew. Skew is now corrected on the full-rate stream; the FFT
+  method exceeds 200 dB anywhere below `fs/2`, and a warning is raised for a
+  tone above `fs/2`.
+- In-band weight calibration (`osr > 1`) with an automatic frequency fitted
+  whatever was left in band when the training tone was outside it, returning
+  weights hundreds of times too large. It now raises `ValueError`, as an
+  explicit out-of-band `freq` already did.
+- `fit_calibration_mlp(seed=None)` failed with `TypeError` after the whole
+  fit had run; the seed is now resolved first and reported as `None`.
+- The `calibrate_weight_sine` docstring said the waveform fields are single
+  arrays for one dataset. They are lists with one array per dataset.
+- `calibrate_weight_sine` / `_lstsq_solver` now restores the signed frequency
+  step across quadrature gauge flips, uses a gauge-invariant convergence
+  metric, clamps frequencies to `(eps, 0.5 - eps)`, runs a final static refit
+  without derivative columns, excludes stopband harmonics when `osr > 1`, and
+  patches multi-dataset piecewise-constant or complementary rank-deficient bits
+  before coarse frequency estimation. MATLAB `wcalsin.m` received the matching
+  `b1`/`b2`, gauge-flip, `relerr`, and static-refit fixes.
+- `dither` / `DitherHDCTracker` commits immediately when
+  `controller_latency == 0` and flushes matured updates before freezing
+  (`learn=False`).
+- `analyze_overflow`, `analyze_enob_sweep`, `analyze_weight_radix`,
+  `plot_residual_scatter`, and `analyze_bit_activity` (and MATLAB `bitchk.m` /
+  `plotres.m`) handle negative/zero weights, non-finite ENOB values, `osr`
+  forwarding, high-bitweight `O(2^B)` stalls, and non-integer Diophantine
+  scale distortion.
+- `sweep_performance_vs_osr` / `perfosr` mask DC and fundamental Hann leakage
+  bins, apply 3-bin Hann SFDR lobe compensation, accept scalar `osr`, and use
+  prefix accumulation so single-point and multi-point OSR sweeps agree bit for
+  bit.
+- Spectrum analysis (`compute_spectrum`, `quick_sndr`, `_align_spectrum_phase`,
+  `_locate_fundamental`, `_harmonics`, `_estimate_noise_power`, `_window`,
+  `_side_bin_auto`, `_prepare_fft_input`, `plot_spectrum_polar`, `ntf_analyzer`,
+  and MATLAB `plotspec.m` / `findbin.m` / `noiseshape.m` / `ntfperf.m`) fixed
+  coherent-average Nyquist folding and harmonic lobe ownership, skipped
+  parabolic interpolation against DC/halved Nyquist bins, lowered the power
+  floor from `1e-15` to `1e-30`, fixed `cutoff_freq` masking, updated Kaiser
+  window widths and `rect` alias, removed per-row DC before auto-range
+  detection, and switched `ntf_analyzer` to trapezoidal band quadrature.
+- `fit_sine_4param` (and MATLAB `sinfit.m`) normalizes the frequency-derivative
+  column to avoid SVD truncation at large `A * N^2` and resolves near-Nyquist
+  convergence deadlocks. `fold_bin_to_nyquist` is vectorized; `snr_to_nsd` /
+  `nsd_to_snr` are unified across `snr_nsd` and `units`; `vpp_for_target_dbfs`
+  broken import is fixed.
+- Analog error analyses (`decompose_harmonic_error`, `_fit_sine_harmonics`,
+  `rearrange_error_by_phase`, `rearrange_error_by_value`, `_errsin_compat`,
+  `compute_inl_from_sine`, `analyze_error_pdf`, `analyze_error_phase_plane`,
+  `analyze_phase_plane`, `analyze_error_autocorr`, `fit_static_nonlin`, and
+  MATLAB `errsin.m`) fixed harmonic phase sign and true `residual_rms`,
+  subtracted per-bin deterministic means before random noise / AM-PM fitting,
+  corrected cosine rising/falling edge masks, added bipolar INL range support,
+  ensured non-negative KL divergence, eliminated EIV cubic bias and duplicate
+  glitch indices, and avoided double sine fitting in `plot_error_autocorr`.
+- `siggen.nonidealities` fixed fine-stage quantization resolution
+  (`2**(msb_bits + lsb_bits)`) and reference-droop IIR gain/polarity;
+  `models.sar` validates `redundant_bit`.
+- Time-interleaved utilities (`extract_mismatch_sine`, `calibrate_foreground`,
+  `predict_spurs`, `fractional_delay`) switched mismatch extraction to exact
+  per-channel 3-parameter least squares, replaced iterative FFT skew inversion
+  with exact frequency-domain block linear solves, guarded Farrow divergence
+  and `fin > fs / 2`, corrected fundamental gain scaling and Nyquist offset
+  spur power (+3.01 dB), and applied Lagrange convolution before integer shift.
+- Dashboard generators (`generate_aout_dashboard`, `generate_aout_dashboard_3x4`)
+  forward `norm_freq` and `fit_kwargs` consistently; comparison harness
+  (`tests/compare`) and unit tests were repaired and expanded with audit
+  regression suites.
+
+### Removed
+- 16 test functions (23 collected cases) that duplicated another test or
+  asserted nothing a stricter test does not already check, and three test
+  scripts that pytest never collected
+  (`tests/run_full_test_suite.py`, `tests/compare/run_analog_comparisons.py`,
+  `tests/compare/run_digital_comparisons.py`).
+
+## [0.9.3] - 2026-11-10
+
+**In-Band Calibration and Algorithm Fixes** - adds filtered weight fitting
+for oversampled ADCs and corrects linearity, spectrum and calibration results.
+
+### Added
+- Python `calibrate_weight_sine(..., osr=...)` and
+  `calibrate_weight_sine_lite(..., osr=...)` fit a lowpass-filtered residual for
+  oversampled/noise-shaping ADCs. The same FIR filters bit, reference, DC and
+  frequency-derivative columns independently per capture. The default `osr=1`
+  keeps the existing full-band path; output waveforms keep their original
+  length and sample rate. Full calibration adds `inband_snr_db`, `inband_enob`
+  and `calibration_filter` metadata (#128).
+- A held-out noise-shaping SAR calibration example, with spectra, weight
+  comparisons and JSON metrics, in `10_oversampling/exp_o04_inband_weight_calibration.py`.
+
+### Fixed
+- Sine-histogram DNL/INL code labels and width normalization. Missing codes
+  are reported at the correct code with DNL exactly -1; clipping no longer
+  causes artificial INL drift. Python and MATLAB are aligned (#118).
+- Multi-record sine calibration reconstructs each record's reference and
+  frequency derivative correctly and retains its own DC offset. Multi-record
+  `offset` is now an array; single-record behavior is preserved (#119).
+- Explicit `full_scale` takes precedence over the voltage/code span heuristic
+  for floating-point sine-linearity input (#120).
+- SFDR selects the strongest integrated spur lobe rather than the largest
+  individual peak bin (#121).
+- Median noise estimation uses the correct statistics for power versus
+  coherent averaging and the effective number of accepted records. Plot
+  labels also use the accepted-record count (#122).
+- Static nonlinearity generation meets the requested harmonic levels and
+  preserves the input DC operating point (#123).
+- Odd-length FFT boundary handling no longer halves the highest-bin filtered
+  tone or produces invalid harmonic indices (#117).
+- Copied foreground-calibration examples run outside the installed package
+  while retaining their source snapshots; wheel integration tests also work
+  in uv/macOS environments (#117).
+- Farrow fractional delay preserves short input lengths; error-spectrum
+  calls with `create_plot=False` preserve existing figures; low-frequency
+  spectrum labels use the correct Hz units (#117).
+- MATLAB rectangular-window coherent tones no longer trigger spurious peak
+  interpolation and overly wide automatic signal masks (#125).
+
 ## [0.9.2] - 2026-11-03
 
 **Calibration and SFDR Release** - adds Dither and supervised foreground

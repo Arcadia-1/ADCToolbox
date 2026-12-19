@@ -13,6 +13,7 @@ import warnings
 import numpy as np
 
 from adctoolbox.calibration._prepare_input import _prepare_input
+from adctoolbox.calibration._calibration_filter import _make_calibration_filter
 
 from adctoolbox.calibration._patch_rank_deficiency import _patch_rank_deficiency
 from adctoolbox.calibration._patch_rank_deficiency import _recover_rank_deficiency
@@ -39,6 +40,8 @@ def calibrate_weight_sine(
     max_iter: int = 100,
     verbose: int = 0,
     frequency_policy: str = "python",
+    *,
+    osr: float = 1,
 ) -> dict:
     """
     FGCalSine — Foreground calibration using a sinewave input
@@ -65,13 +68,14 @@ def calibrate_weight_sine(
         Normalized frequency Fin/Fs. Default is None (triggers auto frequency search).
         Use None for automatic frequency search, a float for one frequency
         shared by all datasets, or an array-like value for per-dataset
-        frequencies in multi-dataset mode.
+        frequencies in multi-dataset mode. A 0 entry in the array is a
+        placeholder: that dataset's frequency is estimated automatically.
     force_search : bool or None, optional
-        Frequency fine-search policy. Default is None, which refines
-        automatically estimated frequencies while keeping explicitly provided
-        frequencies fixed. Set True to refine provided frequencies too, or
-        False to disable fine search unless a zero frequency placeholder
-        remains.
+        Frequency fine-search policy. Default is None, which runs the fine
+        search when any frequency was estimated automatically and keeps
+        fully specified frequencies fixed. Set True to refine provided
+        frequencies too, or False to disable the fine search and use the
+        provided and coarse-estimated frequencies as they are.
     frequency_policy : {"python", "matlab"}, optional
         Coarse frequency estimator used when ``freq`` is ``None`` or zero.
         ``"python"`` preserves the historical Python estimator. ``"matlab"``
@@ -79,7 +83,8 @@ def calibrate_weight_sine(
         nominally reconstructed rank-patched bit prefixes. Explicit nonzero
         frequencies are not changed by this option. Default is ``"python"``.
     nominal_weights : array-like, optional
-        Nominal bit weights (only effective when rank is deficient).
+        Nominal bit weights for rank-deficiency recovery and, with osr > 1,
+        the automatic coarse frequency estimate.
         Default is 2^(M-1) down to 2^0.
     harmonic_order : int, optional
         Number of harmonic terms included in the fitted reference. Default is
@@ -96,6 +101,15 @@ def calibrate_weight_sine(
         Maximum iterations for fine frequency search, default is 100.
     verbose : int, optional
         Print frequency search progress (1) or not (0), default is 0.
+    osr : float, optional
+        Oversampling ratio, >= 1. Default 1 preserves the unfiltered solve.
+        For osr > 1, minimize a lowpass-filtered residual: apply the same
+        Kaiser FIR (16*ceil(osr)+1 taps, beta=8.6, half-amplitude cutoff
+        0.5/osr cycles/sample) to every bit, DC, reference and frequency
+        derivative column. Each capture is filtered separately using valid
+        convolution. The tone must be inside this band. Automatic frequency
+        estimation uses filtered nominal reconstruction (prefixes for the
+        MATLAB policy). No decimation is performed.
 
     Returns
     -------
@@ -109,8 +123,11 @@ def calibrate_weight_sine(
         ``harmonic_order`` is greater than 1. Use spectrum analysis on
         ``calibrated_signal`` for ADC dynamic SNDR/THD/HDx. The ``rank_patch``
         entry reports any dropped or merged rank-deficient bit columns.
-        Array-valued entries are returned as a single array for single-dataset
-        input or as a list of arrays for multi-dataset input.
+        The waveform entries ``calibrated_signal``, ``ideal`` and ``error``
+        are always lists with one array per dataset, also for a single
+        dataset (use ``result["error"][0]``). Per-dataset scalars such as
+        ``offset``, ``snr_db``, ``enob`` and ``refined_frequency`` are plain
+        scalars for single-dataset input and arrays or lists otherwise.
         ``initial_frequency`` records the coarse frequency used before fine
         search, and ``frequency_policy`` records the coarse-estimator policy.
 
@@ -128,6 +145,14 @@ def calibrate_weight_sine(
         offset[k] - ideal[k]``. The unit-sine scale is set by the first
         dataset's fundamental; every other dataset keeps its amplitude
         relative to the first.
+
+        With osr > 1, ``calibration_filter`` describes the FIR and retained
+        sample counts; ``inband_snr_db`` and ``inband_enob`` describe its
+        filtered fitted residual. These are FIR-weighted metrics, not ideal
+        brickwall FFT metrics. Existing waveform fields keep their original
+        length and sample rate, and ``snr_db`` / ``enob`` remain full-band
+        fitted-residual metrics. Digital weights optimize the selected band;
+        they are not guaranteed to identify physical capacitor values.
     """
 
     # 0. Frequency-unit guard: freq must be NORMALIZED Fin/Fs in [0, 0.5].
@@ -145,6 +170,11 @@ def calibrate_weight_sine(
                 f"freq must be normalized Fin/Fs (Nyquist range [0, 0.5]); got {freq}. "
                 f"If you have Fin in Hz, pass freq=Fin/Fs instead."
             )
+        if osr == 1 and (not np.all(np.isfinite(_freq_check)) or np.any(_freq_check < 0.0)):
+            raise ValueError(
+                f"freq must be finite normalized Fin/Fs (Nyquist range [0, 0.5]); got {freq}. "
+                f"If you have Fin in Hz, pass freq=Fin/Fs instead."
+            )
 
     # 1. Normalize input to unified format
     clean_input = _prepare_input(bits, nominal_weights, verbose)
@@ -152,10 +182,13 @@ def calibrate_weight_sine(
     bits_segments = clean_input["bits_segments"]
     segment_lengths = clean_input["segment_lengths"]
     nominal_weights = clean_input["nominal_weights"]
+    fit_filter = _make_calibration_filter(osr, segment_lengths)
 
     
-    # 2. Patch rank deficiency globally
-    patched_input = _patch_rank_deficiency(bits_stacked, nominal_weights, verbose)
+    # 2. Patch rank deficiency globally (accounting for per-dataset DC offsets)
+    patched_input = _patch_rank_deficiency(
+        bits_stacked, nominal_weights, verbose, segment_lengths=segment_lengths
+    )
     bits_stacked_effective = patched_input["bits_effective"]
     bit_to_col_map = patched_input["bit_to_col_map"]
     bit_weight_ratios = patched_input["bit_weight_ratios"]
@@ -177,18 +210,17 @@ def calibrate_weight_sine(
     # Scale columns for numerical conditioning
     bits_stacked_effective_scaled, bit_scales = _scale_columns_for_conditioning(bits_stacked_effective, verbose)
 
-    auto_frequency_requested = freq is None or np.all(np.asarray(freq) == 0)
+    # A 0 entry is a placeholder for "estimate this record's frequency".
+    auto_frequency_requested = freq is None or np.any(np.asarray(freq) == 0)
 
-    # Estimate or validate frequencies
-    frequency_bits = bits_stacked
-    frequency_nominal_weights = nominal_weights
-    if frequency_policy == "matlab":
-        frequency_bits = bits_stacked_effective
-        frequency_nominal_weights = _effective_nominal_weights(
-            nominal_weights=nominal_weights,
-            bit_to_col_map=bit_to_col_map,
-            bit_width_effective=bit_width_effective,
-        )
+    # Estimate or validate frequencies using rank-patched (active) columns so
+    # constant dead MSBs cannot poison toggle-based coarse frequency estimation.
+    frequency_bits = bits_stacked_effective
+    frequency_nominal_weights = _effective_nominal_weights(
+        nominal_weights=nominal_weights,
+        bit_to_col_map=bit_to_col_map,
+        bit_width_effective=bit_width_effective,
+    )
 
     freq_array = _estimate_frequencies(
         frequency_bits,
@@ -197,8 +229,20 @@ def calibrate_weight_sine(
         verbose,
         frequency_policy=frequency_policy,
         nominal_weights=frequency_nominal_weights,
+        fit_filter=fit_filter,
     )
     initial_freq_array = freq_array.copy()
+
+    if fit_filter is not None and harmonic_order > 1:
+        harmonics = np.arange(2, harmonic_order + 1)
+        if np.any(np.outer(freq_array, harmonics) >= fit_filter.cutoff):
+            warnings.warn(
+                f"Harmonics at or above the calibration filter cutoff "
+                f"0.5/osr ({fit_filter.cutoff:g}) lie in the stopband and "
+                f"are excluded from the fitted reference.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     bits_segments_scaled = []
     curr = 0
@@ -215,12 +259,13 @@ def calibrate_weight_sine(
         # Iterative frequency search (unified for single and multi-dataset)
         freq_array, coeffs, basis_choice, cos_basis, sin_basis = _solve_weights_searching_freq(
             bits_segments_scaled, freq_array, harmonic_order,
-            learning_rate, reltol, max_iter, verbose=verbose
+            learning_rate, reltol, max_iter, verbose=verbose, fit_filter=fit_filter,
         )
     else:
         # Static solve at known frequencies (unified for single and multi-dataset)
         coeffs, basis_choice, cos_basis, sin_basis = _solve_weights_with_known_freq(
-            bits_segments_scaled, freq_array, harmonic_order, verbose=verbose
+            bits_segments_scaled, freq_array, harmonic_order, verbose=verbose,
+            fit_filter=fit_filter,
         )
 
     # Solver-unit-sine gauge: the first dataset's fitted fundamental magnitude
@@ -274,6 +319,18 @@ def calibrate_weight_sine(
     results["initial_frequency"] = (
         initial_freq_array[0] if is_single else initial_freq_array.copy()
     )
+
+    if fit_filter is not None:
+        inband_snr = []
+        for reference, error in zip(results["ideal"], results["error"]):
+            signal_power = np.mean(fit_filter.apply_record(reference)**2)
+            noise_power = np.mean(fit_filter.apply_record(error)**2)
+            inband_snr.append(10 * np.log10(signal_power / noise_power)
+                              if noise_power > 0 else 200.0)
+        results["calibration_filter"] = fit_filter.metadata()
+        results["inband_snr_db"] = inband_snr[0] if is_single else inband_snr
+        inband_enob = [(snr - 1.76) / 6.02 for snr in inband_snr]
+        results["inband_enob"] = inband_enob[0] if is_single else inband_enob
 
     return results
 
