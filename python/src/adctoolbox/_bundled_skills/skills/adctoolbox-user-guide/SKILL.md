@@ -203,7 +203,8 @@ weights_fast = calibrate_weight_sine_lite(bits, freq_norm)   # ndarray, no dict
 
 `calibrate_weight_sine` returns a dict with `weight`, `offset`,
 `calibrated_signal`, `ideal`, `error`, `refined_frequency`. The `_lite` variant
-returns just the weights ndarray and is positional (no `freq=` kw).
+returns just the weights ndarray and requires a known `freq` (no auto-search;
+commonly passed positionally as `calibrate_weight_sine_lite(bits, freq)`).
 `calibrated_signal` is in solver-unit-sine scale unless explicitly rescaled.
 For a list of bit matrices calibrated together, `weight` is shared, `offset`
 is an array with one DC term per dataset (a scalar for a single dataset), and
@@ -225,13 +226,23 @@ For oversampled/noise-shaping ADCs, pass `osr=16` (or the actual OSR) to
 `calibrate_weight_sine` or `_lite` to fit a lowpass-filtered residual. The same
 FIR filters bit, reference and frequency-derivative columns per capture; output
 waveforms keep their original length/rate. The tone must lie below
-`0.5/osr` cycles/sample, and each capture must exceed `16*ceil(osr)+1` samples.
-`inband_snr_db` is a FIR-weighted fitted-residual metric; existing `snr_db`
-remains full-band. `analyze_spectrum(..., osr=...)` only evaluates the band and
-does not change fitted weights. Start with
-`10_oversampling/exp_o04_inband_weight_calibration.py` for a held-out NS-SAR
-comparison. For automatic frequency estimation with a segmented DAC, supply
-its nominal weights. This option is currently Python-only.
+`0.5/osr` cycles/sample (prefer `<= 0.1/osr`, well below `(0.5/osr)/3`, so
+mismatch harmonics stay in-band and avoid mid-band NTF amplification and
+transition roll-off), and each capture must exceed `16*ceil(osr)+1` samples for
+the default beta=8.6 Kaiser filter (~88 dB at `1.5*fc`, ~92 dB sidelobes
+`>= 1.7*fc` for `osr >= 2`). Pass `filter_stopband_db=140` (40–200 dB) when
+deeper stopband rejection is needed for high-order/high-OSR DSMs or strong
+near-band-edge blockers. `inband_snr_db` is a FIR-weighted fitted-residual
+metric; existing `snr_db` remains full-band, and `calibration_filter` also
+reports measured `stopband_db` plus post-filter in-band conditioning diagnostics
+(`inband_unobservable_bits`, and `inband_condition_number`,
+`inband_min_retention_ratio`, `inband_rank_deficient` evaluated on the remaining
+observable columns). `analyze_spectrum(..., osr=...)` only evaluates the
+band and does not change fitted weights. Start with
+`10_oversampling/exp_o04_inband_weight_calibration.py` (held-out NS-SAR
+comparison) and `10_oversampling/exp_o05_oversampling_calibration_limits_and_diagnostics.py`
+(stopband depth, tone placement, conditioning diagnostics, and auto-frequency
+robustness). This option is currently Python-only.
 
 ## 5. Import rules (compressed)
 

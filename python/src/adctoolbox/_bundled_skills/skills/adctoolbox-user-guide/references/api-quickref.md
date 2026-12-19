@@ -160,14 +160,22 @@ adctoolbox-install-skill --dev --editable --force --dest ~/.codex/skills
 - `fit_sine_4param(...)["frequency"]` is normalized `Fin/Fs` (range 0–0.5),
   not Hz.
 - `calibrate_weight_sine(bits, freq=...)` and `calibrate_weight_sine_lite(bits,
-  freq)` expect normalized `freq = Fin/Fs`. The `_lite` variant takes `freq`
-  positionally (not as a keyword) and is required (no auto-search).
-- Both sine-weight APIs accept keyword-only `osr=1`. Values > 1 fit through
-  a lowpass FIR, applying it to bit and reference columns together. The cutoff
-  is `0.5/osr` in Fin/Fs units; the tone must be below it. Raw reconstructed
-  waveforms keep their length/rate. Full calibration adds `inband_snr_db`,
-  `inband_enob`, and `calibration_filter`; the original residual metrics stay
-  full-band. This is distinct from setting OSR only during spectrum analysis.
+  freq)` expect normalized `freq = Fin/Fs` in `(0, 0.5)`. The `_lite` variant
+  requires a known `freq` (no auto-search) and performs no rank/observability
+  patching.
+- Both sine-weight APIs accept keyword-only `osr=1` and optional
+  `filter_stopband_db=None` (40–200 dB, requires `osr > 1`). Values `osr > 1`
+  fit through a linear-phase Kaiser lowpass FIR applied to bit and reference
+  columns together. The cutoff is `0.5/osr` in Fin/Fs units; the tone must be
+  below it (prefer `<= 0.1/osr` so mismatch harmonics stay in-band). Raw
+  reconstructed waveforms keep their length/rate. Full calibration adds
+  `inband_snr_db`, `inband_enob`, and `calibration_filter` (`kind`, `osr`,
+  `cutoff_normalized`, `numtaps`, `valid_samples`, `kaiser_beta`, measured
+  `stopband_db`, `requested_stopband_db`, `inband_unobservable_bits`, plus
+  `inband_condition_number`, `inband_min_retention_ratio`, and
+  `inband_rank_deficient` on the remaining observable columns); the original
+  residual metrics stay full-band. This is distinct from setting OSR only during
+  spectrum analysis.
 - If `freq` is omitted, `calibrate_weight_sine` estimates the tone frequency
   and fine-searches it against the calibration residual. The default
   `frequency_policy="python"` preserves the historical Python coarse estimator;

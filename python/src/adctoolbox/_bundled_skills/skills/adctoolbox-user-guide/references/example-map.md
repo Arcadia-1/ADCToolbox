@@ -65,6 +65,9 @@ current packaged examples under `python/src/adctoolbox/examples/`.
   `10_oversampling/exp_o02_ifilter_band_analysis.py`
 - In-band digital weight calibration of a noise-shaping SAR (Python):
   `10_oversampling/exp_o04_inband_weight_calibration.py`
+- Oversampled calibration stopband depth, tone placement limits, and in-band
+  conditioning diagnostics:
+  `10_oversampling/exp_o05_oversampling_calibration_limits_and_diagnostics.py`
 - NTF theory and performance-vs-OSR sweep:
   `10_oversampling/exp_o03_ntfperf_perfosr.py`
 

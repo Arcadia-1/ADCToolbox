@@ -34,8 +34,10 @@ def scale_calibration_output(
 
     - ``scale``: direct linear factor.
     - ``target_weights``: use ``sum(target_weights) / sum(result["weight"])``,
-      summed over the bits the capture exercised (bits listed in
-      ``result["rank_patch"]["unmapped_bits"]`` are left out of both sums).
+      summed over the bits the capture observed (bits listed in
+      ``result["rank_patch"]["unmapped_bits"]`` and
+      ``result["calibration_filter"]["inband_unobservable_bits"]`` are left out
+      of both sums).
     - ``target_sine_peak``: map the solver unit sine peak to this peak value.
     """
     if not isinstance(result, dict):
@@ -103,15 +105,25 @@ def _resolve_scale_factor(
     if not np.all(np.isfinite(target_weights_arr)):
         raise ValueError("target_weights must contain only finite values")
 
-    # Bits the capture never exercised have their solved weight forced to
-    # zero. Leave them out of both sums: counting them only on the target
-    # side would inflate the scale by their share of the total weight.
-    unmapped_bits = np.asarray(
-        result.get("rank_patch", {}).get("unmapped_bits", []), dtype=int
+    # Bits the capture never exercised (or that retained no recoverable in-band
+    # AC energy when osr > 1) have their solved weight forced to zero. Leave
+    # them out of both sums: counting them only on the target side would
+    # inflate the scale by their share of the total weight.
+    rank_patch = result.get("rank_patch") or {}
+    cal_filter = result.get("calibration_filter") or {}
+    unmapped_bits = np.asarray(rank_patch.get("unmapped_bits", []), dtype=int)
+    inband_unobservable = np.asarray(
+        cal_filter.get("inband_unobservable_bits", []),
+        dtype=int,
     )
-    if unmapped_bits.size:
+    excluded_bits = (
+        np.union1d(unmapped_bits, inband_unobservable)
+        if (unmapped_bits.size or inband_unobservable.size)
+        else np.array([], dtype=int)
+    )
+    if excluded_bits.size:
         observed = np.ones(source_weights.shape, dtype=bool)
-        observed[unmapped_bits] = False
+        observed[excluded_bits] = False
         source_weights = source_weights[observed]
         target_weights_arr = target_weights_arr[observed]
 

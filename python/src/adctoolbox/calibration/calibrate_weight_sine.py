@@ -13,7 +13,10 @@ import warnings
 import numpy as np
 
 from adctoolbox.calibration._prepare_input import _prepare_input
-from adctoolbox.calibration._calibration_filter import _make_calibration_filter
+from adctoolbox.calibration._calibration_filter import (
+    _make_calibration_filter,
+    _validate_real_scalar,
+)
 
 from adctoolbox.calibration._patch_rank_deficiency import _patch_rank_deficiency
 from adctoolbox.calibration._patch_rank_deficiency import _recover_rank_deficiency
@@ -42,6 +45,7 @@ def calibrate_weight_sine(
     frequency_policy: str = "python",
     *,
     osr: float = 1,
+    filter_stopband_db: float | None = None,
 ) -> dict:
     """
     FGCalSine — Foreground calibration using a sinewave input
@@ -104,12 +108,29 @@ def calibrate_weight_sine(
     osr : float, optional
         Oversampling ratio, >= 1. Default 1 preserves the unfiltered solve.
         For osr > 1, minimize a lowpass-filtered residual: apply the same
-        Kaiser FIR (16*ceil(osr)+1 taps, beta=8.6, half-amplitude cutoff
-        0.5/osr cycles/sample) to every bit, DC, reference and frequency
-        derivative column. Each capture is filtered separately using valid
-        convolution. The tone must be inside this band. Automatic frequency
-        estimation uses filtered nominal reconstruction (prefixes for the
-        MATLAB policy). No decimation is performed.
+        linear-phase Kaiser FIR (by default 16*ceil(osr)+1 taps, beta=8.6,
+        ~88 dB at 1.5*fc and ~92 dB peak sidelobes >= 1.7*fc for osr >= 2,
+        half-amplitude cutoff 0.5/osr cycles/sample) to every bit, DC,
+        reference and frequency derivative column. Each capture is filtered
+        separately using valid convolution; static bit/DC columns are
+        pre-filtered once across frequency estimation and search iterations.
+        The tone must be inside (0, 0.5/osr). For best single-tone weight
+        identifiability, place the training tone well below 0.5/osr / 3
+        (e.g. <= 0.1/osr) so mismatch harmonics remain in-band and avoid
+        mid-band NTF amplification and filter transition roll-off above
+        ~0.75*(0.5/osr). Automatic frequency estimation under ``"python"``
+        policy scores filtered nominal, toggle-sorted, sum, SVD, single-bit,
+        and sub-harmonic candidates against the filtered bit-column span
+        (prefixes for the ``"matlab"`` policy). No decimation is performed.
+    filter_stopband_db : float or None, optional
+        Target stopband attenuation in dB (40 to 200) for the oversampled
+        calibration FIR, designed via ``scipy.signal.kaiserord`` and verified
+        against the measured stopband response. Requires ``osr > 1``. Default
+        ``None`` uses the legacy 16*ceil(osr)+1 tap, beta=8.6 filter. Increase
+        (e.g. 120–140 dB) for high-order, high-OSR delta-sigma captures or
+        captures with strong out-of-band blockers where deeper stopband
+        rejection is needed (longer captures are required because tap count
+        grows with stopband attenuation).
 
     Returns
     -------
@@ -146,35 +167,77 @@ def calibrate_weight_sine(
         dataset's fundamental; every other dataset keeps its amplitude
         relative to the first.
 
-        With osr > 1, ``calibration_filter`` describes the FIR and retained
-        sample counts; ``inband_snr_db`` and ``inband_enob`` describe its
-        filtered fitted residual. These are FIR-weighted metrics, not ideal
-        brickwall FFT metrics. Existing waveform fields keep their original
-        length and sample rate, and ``snr_db`` / ``enob`` remain full-band
-        fitted-residual metrics. Digital weights optimize the selected band;
-        they are not guaranteed to identify physical capacitor values.
+        With osr > 1, ``calibration_filter`` reports the FIR specification
+        (``kind``, ``osr``, ``cutoff_normalized``, ``numtaps``,
+        ``valid_samples``, ``kaiser_beta``, measured ``stopband_db``, and
+        ``requested_stopband_db``) and post-filter in-band conditioning
+        diagnostics (``inband_unobservable_bits``, plus
+        ``inband_condition_number``, ``inband_min_retention_ratio``, and
+        ``inband_rank_deficient`` evaluated on the remaining observable bit
+        columns after excluding ``inband_unobservable_bits``). ``inband_snr_db``
+        and ``inband_enob`` describe the FIR-filtered fitted residual (not
+        ideal brickwall FFT metrics). Existing waveform fields keep their
+        original length and sample rate, and ``snr_db`` / ``enob`` remain
+        full-band fitted-residual metrics. Digital weights optimize the
+        selected band; they are not guaranteed to identify physical capacitor
+        values.
     """
 
-    # 0. Frequency-unit guard: freq must be NORMALIZED Fin/Fs in [0, 0.5].
-    # Silent-fail (all-zero weights) used to happen when callers passed Fin in Hz.
+    # 0. Parameter & frequency-unit guards
     if frequency_policy not in {"python", "matlab"}:
         raise ValueError(
             "frequency_policy must be 'python' or 'matlab'; "
             f"got {frequency_policy!r}."
         )
+    if (
+        isinstance(harmonic_order, (bool, np.bool_))
+        or not isinstance(harmonic_order, (int, float, np.integer, np.floating))
+        or not np.isfinite(harmonic_order)
+        or int(harmonic_order) != harmonic_order
+        or harmonic_order < 1
+    ):
+        raise ValueError(f"harmonic_order must be an integer >= 1; got {harmonic_order!r}.")
+    harmonic_order = int(harmonic_order)
+    if (
+        isinstance(max_iter, (bool, np.bool_))
+        or not isinstance(max_iter, (int, float, np.integer, np.floating))
+        or not np.isfinite(max_iter)
+        or int(max_iter) != max_iter
+        or max_iter < 0
+    ):
+        raise ValueError(f"max_iter must be an integer >= 0; got {max_iter!r}.")
+    max_iter = int(max_iter)
+
+    osr_val = _validate_real_scalar(osr, "osr")
+    if osr_val < 1.0:
+        raise ValueError("osr must be finite and >= 1")
+    if osr_val == 1.0 and filter_stopband_db is not None:
+        raise ValueError("filter_stopband_db requires osr > 1")
 
     if freq is not None:
         _freq_check = np.atleast_1d(np.asarray(freq, dtype=float))
-        if np.any(_freq_check > 0.5):
-            raise ValueError(
-                f"freq must be normalized Fin/Fs (Nyquist range [0, 0.5]); got {freq}. "
-                f"If you have Fin in Hz, pass freq=Fin/Fs instead."
-            )
-        if osr == 1 and (not np.all(np.isfinite(_freq_check)) or np.any(_freq_check < 0.0)):
-            raise ValueError(
-                f"freq must be finite normalized Fin/Fs (Nyquist range [0, 0.5]); got {freq}. "
-                f"If you have Fin in Hz, pass freq=Fin/Fs instead."
-            )
+        if osr_val > 1.0:
+            cutoff = 0.5 / osr_val
+            if (
+                not np.all(np.isfinite(_freq_check))
+                or np.any(_freq_check < 0.0)
+                or np.any(_freq_check >= cutoff)
+            ):
+                raise ValueError(
+                    "Oversampled calibration requires 0 < freq < 0.5/osr "
+                    f"({cutoff:g} cycles/sample), or 0 as an auto-estimate "
+                    f"placeholder; got {freq}."
+                )
+        else:
+            if (
+                not np.all(np.isfinite(_freq_check))
+                or np.any(_freq_check < 0.0)
+                or np.any(_freq_check >= 0.5)
+            ):
+                raise ValueError(
+                    f"freq must be finite normalized Fin/Fs (Nyquist range [0, 0.5)); got {freq}. "
+                    f"If you have Fin in Hz, pass freq=Fin/Fs instead."
+                )
 
     # 1. Normalize input to unified format
     clean_input = _prepare_input(bits, nominal_weights, verbose)
@@ -182,9 +245,12 @@ def calibrate_weight_sine(
     bits_segments = clean_input["bits_segments"]
     segment_lengths = clean_input["segment_lengths"]
     nominal_weights = clean_input["nominal_weights"]
-    fit_filter = _make_calibration_filter(osr, segment_lengths)
+    if not np.all(np.isfinite(bits_stacked)):
+        raise ValueError("bits must contain only finite values (no NaN or Inf).")
+    fit_filter = _make_calibration_filter(
+        osr_val, segment_lengths, stopband_db=filter_stopband_db
+    )
 
-    
     # 2. Patch rank deficiency globally (accounting for per-dataset DC offsets)
     patched_input = _patch_rank_deficiency(
         bits_stacked, nominal_weights, verbose, segment_lengths=segment_lengths
@@ -208,13 +274,13 @@ def calibrate_weight_sine(
         )
 
     # Scale columns for numerical conditioning
-    bits_stacked_effective_scaled, bit_scales = _scale_columns_for_conditioning(bits_stacked_effective, verbose)
+    bits_stacked_effective_scaled, bit_scales = _scale_columns_for_conditioning(
+        bits_stacked_effective, verbose
+    )
 
     # A 0 entry is a placeholder for "estimate this record's frequency".
     auto_frequency_requested = freq is None or np.any(np.asarray(freq) == 0)
 
-    # Estimate or validate frequencies using rank-patched (active) columns so
-    # constant dead MSBs cannot poison toggle-based coarse frequency estimation.
     frequency_bits = bits_stacked_effective
     frequency_nominal_weights = _effective_nominal_weights(
         nominal_weights=nominal_weights,
@@ -222,32 +288,143 @@ def calibrate_weight_sine(
         bit_width_effective=bit_width_effective,
     )
 
-    freq_array = _estimate_frequencies(
-        frequency_bits,
-        segment_lengths,
-        freq,
-        verbose,
-        frequency_policy=frequency_policy,
-        nominal_weights=frequency_nominal_weights,
-        fit_filter=fit_filter,
-    )
-    initial_freq_array = freq_array.copy()
+    observable_cols = np.arange(bit_width_effective, dtype=int)
+    inband_cond_info = None
+    inband_unobservable_bits = np.array([], dtype=int)
+    bits_filtered_scaled = None
+    bits_filtered_for_solve = None
+    bit_projection = None
 
-    if fit_filter is not None and harmonic_order > 1:
-        harmonics = np.arange(2, harmonic_order + 1)
-        if np.any(np.outer(freq_array, harmonics) >= fit_filter.cutoff):
+    if fit_filter is not None:
+        if int(np.sum(fit_filter.valid_lengths)) <= bit_width_effective + len(segment_lengths):
+            raise ValueError("Too few samples remain after calibration filtering for the fit.")
+        # Pre-filter the static bit matrix ONCE and reuse across both coarse
+        # frequency estimation and iterative least-squares solving.
+        bits_filtered_scaled = fit_filter.apply(bits_stacked_effective_scaled)
+        inband_cond_info = fit_filter.analyze_inband_conditioning(
+            bits_stacked_effective_scaled, bits_filtered_scaled
+        )
+        observable_cols = inband_cond_info["observable_cols"]
+        unobservable_cols = inband_cond_info["unobservable_cols"]
+        if unobservable_cols.size > 0:
+            inband_unobservable_bits = np.flatnonzero(
+                np.isin(bit_to_col_map, unobservable_cols)
+            )
+
+        # Unscale the pre-filtered matrix back to physical bit units for
+        # frequency estimation (0 extra FFTs!). Exclude individually
+        # unobservable out-of-band columns so they cannot poison auto-frequency
+        # estimation; if ALL columns look unobservable and auto-frequency was
+        # requested, still run _estimate_frequencies on the full columns so a
+        # pure out-of-band tone capture raises "outside the calibration band".
+        bits_filtered_unscaled = bits_filtered_scaled * (10.0 ** bit_scales)
+        if observable_cols.size > 0:
+            freq_bits = frequency_bits[:, observable_cols]
+            freq_nom = frequency_nominal_weights[observable_cols]
+            freq_bits_filt = bits_filtered_unscaled[:, observable_cols]
+            full_bits_for_oob = (
+                frequency_bits if unobservable_cols.size > 0 else None
+            )
+            obs_cols_for_oob = (
+                observable_cols if unobservable_cols.size > 0 else None
+            )
+        else:
+            freq_bits = frequency_bits
+            freq_nom = frequency_nominal_weights
+            freq_bits_filt = bits_filtered_unscaled
+            full_bits_for_oob = None
+            obs_cols_for_oob = None
+
+        freq_array = _estimate_frequencies(
+            freq_bits,
+            segment_lengths,
+            freq,
+            verbose,
+            frequency_policy=frequency_policy,
+            nominal_weights=freq_nom,
+            fit_filter=fit_filter,
+            bits_filtered=freq_bits_filt,
+            full_bits_stacked=full_bits_for_oob,
+            observable_cols=obs_cols_for_oob,
+        )
+        initial_freq_array = freq_array.copy()
+        fit_filter.validate_frequencies(freq_array)
+
+        if unobservable_cols.size > 0:
+            if observable_cols.size == 0:
+                raise ValueError(
+                    "No bit columns retain recoverable in-band AC energy after "
+                    "calibration filtering; all columns lie at or below the "
+                    "filter stopband floor."
+                )
             warnings.warn(
-                f"Harmonics at or above the calibration filter cutoff "
-                f"0.5/osr ({fit_filter.cutoff:g}) lie in the stopband and "
-                f"are excluded from the fitted reference.",
+                f"Bit column(s) {inband_unobservable_bits.tolist()} retain "
+                "negligible in-band AC energy after calibration filtering "
+                f"(at or below filter stopband floor {fit_filter.stopband_floor_tol:.2e}) "
+                "and cannot be identified in-band. Returned weights for these "
+                "bits are set to 0 for this fitted model; this does not imply "
+                "their physical ADC weights are zero.",
                 UserWarning,
                 stacklevel=2,
             )
 
+        if inband_cond_info["rank_deficient"]:
+            bit_projection = inband_cond_info["bit_projection"]
+            if bit_projection is None:
+                raise ValueError(
+                    "No bit columns retain recoverable in-band AC energy after "
+                    "calibration filtering; all linear combinations lie at or "
+                    "below the filter stopband floor."
+                )
+            warnings.warn(
+                "Filtered bit matrix is rank-deficient or near-collinear "
+                "in-band "
+                f"(min in-band AC retention ratio={inband_cond_info['min_retention_ratio']:.2e} "
+                f"<= stopband floor {fit_filter.stopband_floor_tol:.2e}, "
+                f"in-band condition number={inband_cond_info['condition_number']:.2e}). "
+                "Individual weights in the out-of-band nullspace are not "
+                "uniquely identifiable; projecting bit columns onto the "
+                "observable in-band subspace.",
+                UserWarning,
+                stacklevel=2,
+            )
+        elif inband_cond_info["condition_number"] > 1e4:
+            warnings.warn(
+                "Filtered bit matrix is ill-conditioned in-band "
+                f"(condition number={inband_cond_info['condition_number']:.2e}, "
+                f"min in-band AC retention ratio={inband_cond_info['min_retention_ratio']:.2e}); "
+                "fitted weights may amplify in-band noise.",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        bits_obs_scaled = bits_stacked_effective_scaled[:, observable_cols]
+        bits_obs_filtered = bits_filtered_scaled[:, observable_cols]
+        if bit_projection is not None:
+            bits_stacked_for_solve = bits_obs_scaled @ bit_projection
+            bits_filtered_for_solve = bits_obs_filtered @ bit_projection
+        else:
+            bits_stacked_for_solve = bits_obs_scaled
+            bits_filtered_for_solve = bits_obs_filtered
+    else:
+        freq_array = _estimate_frequencies(
+            frequency_bits,
+            segment_lengths,
+            freq,
+            verbose,
+            frequency_policy=frequency_policy,
+            nominal_weights=frequency_nominal_weights,
+            fit_filter=None,
+        )
+        initial_freq_array = freq_array.copy()
+        bits_stacked_for_solve = bits_stacked_effective_scaled
+
+    bit_width_solved = int(bits_stacked_for_solve.shape[1])
+
     bits_segments_scaled = []
     curr = 0
     for length in segment_lengths:
-        bits_segments_scaled.append(bits_stacked_effective_scaled[curr : curr + length])
+        bits_segments_scaled.append(bits_stacked_for_solve[curr : curr + length])
         curr += length
 
     run_frequency_search = (
@@ -260,30 +437,48 @@ def calibrate_weight_sine(
         freq_array, coeffs, basis_choice, cos_basis, sin_basis = _solve_weights_searching_freq(
             bits_segments_scaled, freq_array, harmonic_order,
             learning_rate, reltol, max_iter, verbose=verbose, fit_filter=fit_filter,
+            bits_filtered=bits_filtered_for_solve,
         )
     else:
         # Static solve at known frequencies (unified for single and multi-dataset)
         coeffs, basis_choice, cos_basis, sin_basis = _solve_weights_with_known_freq(
             bits_segments_scaled, freq_array, harmonic_order, verbose=verbose,
-            fit_filter=fit_filter,
+            fit_filter=fit_filter, bits_filtered=bits_filtered_for_solve,
         )
+
+    if fit_filter is not None and harmonic_order > 1:
+        harmonics = np.arange(2, harmonic_order + 1)
+        if np.any(np.outer(freq_array, harmonics) >= fit_filter.cutoff):
+            warnings.warn(
+                f"Harmonics at or above the calibration filter cutoff "
+                f"0.5/osr ({fit_filter.cutoff:g}) lie in the stopband and "
+                f"are excluded from the fitted reference.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     # Solver-unit-sine gauge: the first dataset's fitted fundamental magnitude
     # becomes one. The solver fixes one of its two quadrature coefficients to
     # one; the other is a free coefficient.
     num_datasets = len(bits_segments)
     cos_coeffs, sin_coeffs = _unpack_harmonic_coefficients(
-        coeffs, bit_width_effective, num_datasets, harmonic_order, basis_choice
+        coeffs, bit_width_solved, num_datasets, harmonic_order, basis_choice
     )
     first_quadrature = sin_coeffs[0, 0] if basis_choice == 0 else cos_coeffs[0, 0]
     norm_factor = np.sqrt(1.0 + first_quadrature**2)
 
-    w_phys_effective = _recover_columns_for_conditioning(
-        coeffs=coeffs,
-        bit_width_effective=bit_width_effective,
-        norm_factor=norm_factor,
-        bit_scales=bit_scales
-    )
+    if bit_projection is not None:
+        w_obs_raw = bit_projection @ coeffs[:bit_width_solved]
+        w_phys_solved = (w_obs_raw / norm_factor) * (10.0 ** (-bit_scales[observable_cols]))
+    else:
+        w_phys_solved = _recover_columns_for_conditioning(
+            coeffs=coeffs,
+            bit_width_effective=bit_width_solved,
+            norm_factor=norm_factor,
+            bit_scales=bit_scales[observable_cols],
+        )
+    w_phys_effective = np.zeros(bit_width_effective, dtype=float)
+    w_phys_effective[observable_cols] = w_phys_solved
 
     weights_final = _recover_rank_deficiency(
         w_effective=w_phys_effective,
@@ -298,7 +493,7 @@ def calibrate_weight_sine(
         norm_factor=norm_factor,
         basis_choice=basis_choice,
         bit_segments=bits_segments,
-        bit_width_effective=bit_width_effective,
+        bit_width_effective=bit_width_solved,
         segment_lengths=segment_lengths,
         harmonic_order=harmonic_order,
         cos_basis=cos_basis,
@@ -323,11 +518,20 @@ def calibrate_weight_sine(
     if fit_filter is not None:
         inband_snr = []
         for reference, error in zip(results["ideal"], results["error"]):
-            signal_power = np.mean(fit_filter.apply_record(reference)**2)
-            noise_power = np.mean(fit_filter.apply_record(error)**2)
-            inband_snr.append(10 * np.log10(signal_power / noise_power)
-                              if noise_power > 0 else 200.0)
-        results["calibration_filter"] = fit_filter.metadata()
+            signal_power = float(np.mean(fit_filter.apply_record(reference) ** 2))
+            noise_power = float(np.mean(fit_filter.apply_record(error) ** 2))
+            if signal_power <= 0.0:
+                inband_snr.append(float("nan"))
+            elif noise_power > 0.0:
+                inband_snr.append(float(10.0 * np.log10(signal_power / noise_power)))
+            else:
+                inband_snr.append(200.0)
+        filter_meta = fit_filter.metadata()
+        filter_meta["inband_condition_number"] = inband_cond_info["condition_number"]
+        filter_meta["inband_min_retention_ratio"] = inband_cond_info["min_retention_ratio"]
+        filter_meta["inband_unobservable_bits"] = inband_unobservable_bits.copy()
+        filter_meta["inband_rank_deficient"] = inband_cond_info["rank_deficient"]
+        results["calibration_filter"] = filter_meta
         results["inband_snr_db"] = inband_snr[0] if is_single else inband_snr
         inband_enob = [(snr - 1.76) / 6.02 for snr in inband_snr]
         results["inband_enob"] = inband_enob[0] if is_single else inband_enob
