@@ -1,7 +1,7 @@
 # ADCToolbox
 
 [![CI](https://github.com/Arcadia-1/ADCToolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Arcadia-1/ADCToolbox/actions/workflows/ci.yml)
-[![Documentation](https://github.com/Arcadia-1/ADCToolbox/actions/workflows/docs.yml/badge.svg)](https://adctoolbox.tokenzhang.com/doc/)
+[![Documentation](https://github.com/Arcadia-1/ADCToolbox/actions/workflows/docs.yml/badge.svg)](https://circuits-and-systems.tokenzhang.com/doc/)
 [![PyPI version](https://badge.fury.io/py/adctoolbox.svg)](https://badge.fury.io/py/adctoolbox)
 [![PyPI Downloads](https://static.pepy.tech/personalized-badge/adctoolbox?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/adctoolbox)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/adctoolbox)](https://pypi.org/project/adctoolbox/)
@@ -251,15 +251,15 @@ MIT License
 
 ## Documentation
 
-🎛️ **[Interactive Illustrations](https://adctoolbox.tokenzhang.com/)** - The toolbox's models running in your browser, with the parameters in your hands
+🎛️ **[Interactive Illustrations](https://circuits-and-systems.tokenzhang.com/)** - The toolbox's models running in your browser, with the parameters in your hands
 
-📚 **[Full Documentation](https://adctoolbox.tokenzhang.com/doc/)** - Complete API reference, algorithm guides, and tutorials
+📚 **[Full Documentation](https://circuits-and-systems.tokenzhang.com/doc/)** - Complete API reference, algorithm guides, and tutorials
 
-- **[Installation Guide](https://adctoolbox.tokenzhang.com/doc/installation)** - Getting started
-- **[Quick Start](https://adctoolbox.tokenzhang.com/doc/quickstart)** - First steps with examples
-- **[Algorithm Reference](https://adctoolbox.tokenzhang.com/doc/algorithms/)** - 15 detailed algorithm guides
-- **[API Documentation](https://adctoolbox.tokenzhang.com/doc/api/)** - Function signatures and parameters
-- **[Changelog](https://adctoolbox.tokenzhang.com/doc/changelog)** - Version history
+- **[Installation Guide](https://circuits-and-systems.tokenzhang.com/doc/installation)** - Getting started
+- **[Quick Start](https://circuits-and-systems.tokenzhang.com/doc/quickstart)** - First steps with examples
+- **[Algorithm Reference](https://circuits-and-systems.tokenzhang.com/doc/algorithms/)** - 15 detailed algorithm guides
+- **[API Documentation](https://circuits-and-systems.tokenzhang.com/doc/api/)** - Function signatures and parameters
+- **[Changelog](https://circuits-and-systems.tokenzhang.com/doc/changelog)** - Version history
 
 ## Star History
 

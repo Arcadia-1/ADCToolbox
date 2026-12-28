@@ -1,7 +1,6 @@
-# The manual is published at adctoolbox.tokenzhang.com/doc/ by the site's own workflow, which runs exactly the sphinx
-# build below against this source. Here the build is a check, and arcadia-1.github.io/ADCToolbox, where the manual used
-# to live, only forwards every old address to the same page there.
-name: Build and Deploy Documentation
+# The manual is published at circuits-and-systems.tokenzhang.com/doc/ by Circuits & Systems Classroom's own workflow,
+# which runs this Sphinx build against this source. Here the workflow verifies both English and Chinese builds.
+name: Check Documentation Build
 
 on:
   push:
@@ -12,20 +11,18 @@ on:
       - 'python/src/adctoolbox/**/*.py'  # Docstrings in source code
       - 'README.md'
       - '.github/workflows/docs.yml'
-      - '.github/pages-redirects.py'
     tags:
       - 'v*'
+  pull_request:
+    paths:
+      - 'python/docs/**'
+      - 'python/src/adctoolbox/**/*.py'
+      - 'README.md'
+      - '.github/workflows/docs.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-# Allow only one concurrent deployment
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -56,22 +53,3 @@ jobs:
         run: |
           cd python/docs
           python -m sphinx -b html -D language=zh_CN source build/html/zh_CN
-
-      - name: Forward the old address to the manual's new home
-        run: python .github/pages-redirects.py python/docs/build/html python/docs/build/redirects
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: python/docs/build/redirects
-
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5

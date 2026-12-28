@@ -53,8 +53,8 @@ html_logo = '_static/adctoolbox-logo.svg'
 html_favicon = '_static/adctoolbox-logo.svg'
 html_static_path = ['_static']
 
-# canonical links point at the site, which publishes this manual under /doc/ (translations: see setup below)
-html_baseurl = 'https://adctoolbox.tokenzhang.com/doc/'
+# canonical links point at Circuits & Systems Classroom, which publishes this manual under /doc/ (translations: see setup below)
+html_baseurl = 'https://circuits-and-systems.tokenzhang.com/doc/'
 
 html_css_files = [
     'adctoolbox.css',
@@ -71,12 +71,12 @@ html_theme_options = {
     'navigation_with_keys': True,
     'logo': {
         'text': 'ADCToolbox',
-        # this manual is published under /doc of the site; the logo goes back to its front page
-        'link': 'https://adctoolbox.tokenzhang.com/',
+        # this manual is published under /doc of Circuits & Systems Classroom; the logo goes back to its front page
+        'link': 'https://circuits-and-systems.tokenzhang.com/',
     },
     # the illustrations run these same models in the browser
     'external_links': [
-        {'name': 'Illustrations', 'url': 'https://adctoolbox.tokenzhang.com/'},
+        {'name': 'Illustrations', 'url': 'https://circuits-and-systems.tokenzhang.com/'},
     ],
 }
 
