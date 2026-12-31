@@ -184,6 +184,54 @@ def test_decompose_harmonic_error_known_frequency_handles_strong_hd2():
     assert fixed_result['residual_rms'] < auto_result['residual_rms'] * 1e-10
 
 
+def test_decompose_harmonic_error_explicit_full_scale_reference():
+    # Issue #150: explicit max_scale_range provides a fixed full-scale dBFS
+    # reference so halving the tone amplitude drops magnitudes_db and noise_db
+    # by 6.02 dB (whereas None uses the record's own peak-to-peak span).
+    n = 4096
+    f = 137 / n
+    t = np.arange(n)
+    rng = np.random.default_rng(123)
+    noise = 1e-4 * rng.standard_normal(n)
+
+    x_half = 0.5 * np.sin(2 * np.pi * f * t) + noise
+    x_qtr = 0.25 * np.sin(2 * np.pi * f * t) + noise
+
+    # Fixed [-1, 1] range (span 2.0) and equivalent scalar peak 1.0
+    r_half = decompose_harmonic_error(
+        x_half, n_harmonics=2, frequency=f, max_iterations=0, max_scale_range=(-1.0, 1.0)
+    )
+    r_qtr = decompose_harmonic_error(
+        x_qtr, n_harmonics=2, frequency=f, max_iterations=0, max_scale_range=(-1.0, 1.0)
+    )
+    r_qtr_scalar = decompose_harmonic_error(
+        x_qtr, n_harmonics=2, frequency=f, max_iterations=0, max_scale_range=1.0
+    )
+
+    assert r_half['reference_scale_range'] == pytest.approx(2.0)
+    assert r_qtr['reference_scale_range'] == pytest.approx(2.0)
+    assert r_half['magnitudes_db'][0] == pytest.approx(-6.0206, abs=1e-3)
+    assert r_qtr['magnitudes_db'][0] == pytest.approx(-12.0412, abs=1e-3)
+    assert r_half['magnitudes_db'][0] - r_qtr['magnitudes_db'][0] == pytest.approx(6.0206, abs=1e-3)
+    assert r_qtr['noise_db'] == pytest.approx(r_half['noise_db'], abs=1e-3)
+    assert r_qtr_scalar['magnitudes_db'][0] == pytest.approx(r_qtr['magnitudes_db'][0], abs=1e-12)
+
+    # Wrappers forward max_scale_range cleanly
+    polar = analyze_decomposition_polar(
+        x_qtr, harmonic=2, frequency=f, max_iterations=0, max_scale_range=(-1.0, 1.0), create_plot=False
+    )
+    time_res = analyze_decomposition_time(
+        x_qtr, harmonic=2, frequency=f, max_iterations=0, max_scale_range=1.0, create_plot=False
+    )
+    assert polar['magnitudes_db'][0] == pytest.approx(-12.0412, abs=1e-3)
+    assert time_res['magnitudes_db'][0] == pytest.approx(-12.0412, abs=1e-3)
+
+    # Invalid max_scale_range values raise ValueError
+    for bad in (0.0, -1.0, True, (1.0, 1.0), (2.0, -2.0), (0.0, 1.0, 2.0)):
+        with pytest.raises(ValueError, match="max_scale_range"):
+            decompose_harmonic_error(x_half, frequency=f, max_iterations=0, max_scale_range=bad)
+
+
 if __name__ == '__main__':
     """Run decompose_harmonics tests standalone"""
     print('='*80)

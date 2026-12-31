@@ -10,12 +10,46 @@ from typing import Any
 from adctoolbox.aout._fit_sine_harmonics import _fit_sine_harmonics
 from adctoolbox.fundamentals.fit_sine_4param import fit_sine_4param
 
+def _resolve_scale_range(
+    sig_avg: np.ndarray,
+    max_scale_range: float | tuple[float, float] | list[float] | None,
+) -> float:
+    """Resolve full-scale peak-to-peak span matching ``compute_spectrum`` conventions.
+
+    - ``None``: record peak-to-peak ``max(sig_avg) - min(sig_avg)`` (record-relative).
+    - scalar: peak amplitude (half of full-scale span), so span = ``2 * max_scale_range``.
+    - 2-sequence ``(min, max)``: full-scale span = ``max - min``.
+    """
+    if max_scale_range is None:
+        return float(np.max(sig_avg) - np.min(sig_avg))
+
+    if isinstance(max_scale_range, bool):
+        raise ValueError(f"max_scale_range must be a positive scalar or (min, max) pair, got {max_scale_range!r}")
+
+    if np.ndim(max_scale_range) > 0:
+        arr = np.asarray(max_scale_range, dtype=float)
+        if arr.ndim != 1 or arr.size != 2:
+            raise ValueError(
+                f"max_scale_range sequence must have 2 elements (min, max), got shape {arr.shape}"
+            )
+        lo, hi = float(arr[0]), float(arr[1])
+        if not (np.isfinite(lo) and np.isfinite(hi)) or hi <= lo:
+            raise ValueError(f"max_scale_range (min, max) must be finite with max > min, got ({lo}, {hi})")
+        return hi - lo
+
+    peak = float(max_scale_range)
+    if not np.isfinite(peak) or peak <= 0.0:
+        raise ValueError(f"max_scale_range scalar peak must be finite and > 0, got {max_scale_range!r}")
+    return 2.0 * peak
+
+
 def decompose_harmonic_error(
     signal: np.ndarray,
     n_harmonics: int = 5,
     frequency: float = None,
     max_iterations: int = 100,
     tolerance: float = 1e-9,
+    max_scale_range: float | tuple[float, float] | list[float] | None = None,
 ) -> dict[str, Any]:
     """Decompose ADC error into harmonic distortion and other errors using least-squares fitting.
 
@@ -37,6 +71,15 @@ def decompose_harmonic_error(
         refinement stops early once it converges.
     tolerance : float, default=1e-9
         Frequency-refinement convergence threshold passed to fit_sine_4param.
+    max_scale_range : float or tuple[float, float], optional
+        Full-scale reference used as the 0 dB denominator for ``magnitudes_db``
+        and ``noise_db`` (matching ``compute_spectrum`` conventions):
+        - scalar: peak amplitude (half of full-scale span, e.g. ``1.0`` for ``[-1, 1]``).
+        - ``(min, max)`` pair: explicit full-scale limits (span ``max - min``).
+        - ``None`` (default): uses the record's own peak-to-peak span
+          ``max(sig_avg) - min(sig_avg)``, making ``magnitudes_db`` and
+          ``noise_db`` relative to the record peak-to-peak rather than a fixed
+          converter full scale.
 
     Returns
     -------
@@ -44,15 +87,19 @@ def decompose_harmonic_error(
         Dictionary containing decomposition results:
 
         - 'magnitudes': np.ndarray, shape (n_harmonics,)
-            Magnitude of each harmonic (1 to n_harmonics)
+            Peak-to-peak magnitude (2*A) of each harmonic (1 to n_harmonics)
         - 'phases': np.ndarray, shape (n_harmonics,)
             Phase of each harmonic in radians (relative to fundamental)
         - 'magnitudes_db': np.ndarray, shape (n_harmonics,)
-            Magnitude in dB relative to full scale
+            Magnitude in dB relative to ``reference_scale_range`` (dBFS when
+            ``max_scale_range`` is provided; relative to record peak-to-peak
+            when ``max_scale_range`` is None)
         - 'residual_rms': float
             RMS power of residual noise
         - 'noise_db': float
-            Noise floor in dB relative to full scale
+            Residual noise floor in dB relative to ``reference_scale_range``
+        - 'reference_scale_range': float
+            Full-scale peak-to-peak denominator used for ``magnitudes_db`` and ``noise_db``
         - 'fundamental_freq': float
             Fundamental frequency used for decomposition (normalized, 0 to 0.5)
         - 'noise_residual': np.ndarray, shape (N,)
@@ -136,10 +183,11 @@ def decompose_harmonic_error(
 
     # Calculate noise metrics in original signal units
     residual_rms = float(np.sqrt(np.mean(noise_residual**2)))
-    signal_range = float(np.max(sig_avg) - np.min(sig_avg))
+    reference_scale_range = _resolve_scale_range(sig_avg, max_scale_range)
+    denom = max(reference_scale_range, 1e-30)
     # Equivalent sine peak-to-peak for RMS noise is 2*sqrt(2)*rms, matching
-    # magnitudes = 2*A (peak-to-peak) relative to signal_range (~2*A).
-    noise_db = float(20 * np.log10(max(residual_rms * 2 * np.sqrt(2), 1e-30) / max(signal_range, 1e-30)))
+    # magnitudes = 2*A (peak-to-peak) relative to reference_scale_range.
+    noise_db = float(20 * np.log10(max(residual_rms * 2 * np.sqrt(2), 1e-30) / denom))
 
     # Extract magnitude and phase for each harmonic from coefficients (vectorized).
     # Since a*cos(h*wt) + b*sin(h*wt) = R*cos(h*wt + phi) with phi = atan2(-b, a),
@@ -168,8 +216,8 @@ def decompose_harmonic_error(
     # Wrap phases to [-pi, pi]
     phases = (phases + np.pi) % (2 * np.pi) - np.pi
 
-    # Convert to dB (relative to signal range)
-    magnitudes_db = 20 * np.log10(magnitudes / signal_range + 1e-20)
+    # Convert to dB relative to reference_scale_range
+    magnitudes_db = 20 * np.log10(magnitudes / denom + 1e-20)
 
     return {
         'magnitudes': magnitudes,
@@ -177,6 +225,7 @@ def decompose_harmonic_error(
         'magnitudes_db': magnitudes_db,
         'residual_rms': residual_rms,
         'noise_db': noise_db,
+        'reference_scale_range': float(reference_scale_range),
         'fundamental_freq': fundamental_freq,
         'noise_residual': noise_residual,
         'reconstructed_signal': reconstructed_signal,
