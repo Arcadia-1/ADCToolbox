@@ -11,7 +11,7 @@ requiring a dedicated foreground tone sweep:
   combining adjacent-channel Mean Squared Difference (MSD) with the exact
   Parseval spectral sensitivity slope (high SNR under arbitrary wideband or
   multitone signals up to ``fs / 2``).
-- :class:`TIBackgroundCalibrator` — causal closed-loop background tracker for
+- :class:`TIBackgroundCalibrator` — block-causal closed-loop background tracker for
   offset, gain, and timing skew relative to a reference channel.
 """
 from __future__ import annotations
@@ -258,7 +258,7 @@ def estimate_skew_msd(
 
 
 class TIBackgroundCalibrator:
-    """Causal closed-loop background calibrator for TI-ADC offset, gain, and skew.
+    """Block-causal closed-loop background calibrator for TI-ADC offset, gain, and skew.
 
     Tracks per-channel offset, gain, and timing skew relative to
     ``reference_channel`` using blind statistics on the calibrated stream:
@@ -273,10 +273,21 @@ class TIBackgroundCalibrator:
       or 1-bit sign-LMS driven by :func:`estimate_skew_direction_mad`
       (``skew_estimator='mad'`` — hardware VDL-style ±step steering).
 
-    Every call to :meth:`process` is strictly causal: the incoming block is
-    calibrated using the estimates frozen at the start of the block, and the
-    residual error on that calibrated block updates the estimates for the next
-    block.
+    Parameter adaptation in :meth:`process` is **block-causal**: each incoming
+    block is calibrated using the parameter estimates frozen at the start of
+    that block, and the residual error on the calibrated block updates the
+    estimates for the *next* block (no peeking at future blocks or self-fit
+    leakage). Within each block, skew correction is **not** sample-by-sample
+    causal:
+
+    - ``skew_method='farrow'`` (default) uses a centered Lagrange FIR inside
+      :func:`calibrate_foreground` (up to 3 passes, giving finite lookahead and
+      boundary transient of ``3 * (n_taps // 2)`` samples on each end with zero
+      circular wrap-around; edges are trimmed before measuring update stats).
+    - ``skew_method='fft'`` applies a block-periodic DFT phase rotation across
+      the entire block (non-causal within the block with circular boundary
+      coupling; best suited to coherent/periodic blocks or long captures with
+      discarded edges).
 
     Parameters
     ----------
@@ -520,7 +531,12 @@ class TIBackgroundCalibrator:
         return self._update_from_calibrated(x_cal)
 
     def process(self, x: np.ndarray) -> dict:
-        """Causally calibrate block ``x`` (``len(x) >= 2 * M``), then update estimates."""
+        """Calibrate block ``x`` with frozen estimates, then update for the next block.
+
+        Parameter adaptation is block-causal (``x`` is calibrated before the
+        estimates are updated); see the class docstring for within-block
+        lookahead (``'farrow'``) and block-circular (``'fft'``) filter semantics.
+        """
         arr, _, _ = _validate_interleaved_args(x, self.M, self.reference_channel, min_frames=2)
         x_cal = self.apply(arr)
         state = self._update_from_calibrated(x_cal)

@@ -253,3 +253,49 @@ def test_mad_scale_invariance_at_tiny_amplitude_and_farrow_m2_trim():
     assert pad >= 3 * (15 // 2) + 1
     assert pad % 2 == 0
     assert trimmed[0] % 2 == 0
+
+
+def test_farrow_finite_lookahead_and_ti_block_causality_contract():
+    # Issue #139: lock the exact lookahead/support contract of fractional_delay_farrow
+    # and the block-causal vs block-circular contracts of TIBackgroundCalibrator.
+    from adctoolbox.timeinterleave import fractional_delay_farrow
+
+    n_taps = 7
+    half = n_taps // 2
+    x = np.zeros(64)
+    x[20] = 1.0
+    x_pert = x.copy()
+    x_pert[20 + half + 1] = 5.0  # strictly beyond lookahead half-width from index 20
+
+    y1 = fractional_delay_farrow(x, delay_sec=0.2, fs=1.0, n_taps=n_taps)
+    y2 = fractional_delay_farrow(x_pert, delay_sec=0.2, fs=1.0, n_taps=n_taps)
+    # Index 20 and all earlier samples are strictly unaffected by perturbations beyond half-width
+    np.testing.assert_array_equal(y1[:21], y2[:21])
+    # End-of-block perturbation must NOT wrap around to sample 0 under Farrow
+    x_end = x.copy()
+    x_end[-1] = 10.0
+    y_end = fractional_delay_farrow(x_end, delay_sec=0.2, fs=1.0, n_taps=n_taps)
+    np.testing.assert_array_equal(y1[: 64 - half - 1], y_end[: 64 - half - 1])
+
+    # TIBackgroundCalibrator.process is block-causal: calibrated_signal matches apply()
+    # computed with estimates frozen BEFORE the update on the same block.
+    rng = np.random.default_rng(123)
+    block = rng.standard_normal(256)
+    cal = TIBackgroundCalibrator(2, fs=1.0, skew_method="farrow", n_taps=7)
+    cal.skew_estimate = np.array([0.0, 0.02])
+    expected_y = cal.apply(block)
+    out = cal.process(block)
+    np.testing.assert_array_equal(out["calibrated_signal"], expected_y)
+
+    # Under farrow, perturbing the last sample stays confined to the 3-pass trailing window
+    cal_f = TIBackgroundCalibrator(
+        2, fs=1.0, calibrate_offset=False, calibrate_gain=False, calibrate_skew=False,
+        skew_method="farrow", n_taps=7,
+    )
+    cal_f.skew_estimate = np.array([0.0, 0.02])
+    b_pert = block.copy()
+    b_pert[-1] += 3.0
+    yf1, yf2 = cal_f.apply(block), cal_f.apply(b_pert)
+    # Safe interior prefix (excluding trailing 3 * half + 1 samples) is untouched
+    safe_end = block.size - (3 * half + 2)
+    np.testing.assert_array_equal(yf1[:safe_end], yf2[:safe_end])

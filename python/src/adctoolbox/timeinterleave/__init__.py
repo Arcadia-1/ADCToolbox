@@ -22,7 +22,7 @@ Public API
 - :func:`calibrate_foreground`                                      — apply offset/gain/skew correction
 - :func:`estimate_skew_direction_mad`                             — blind MAD timing-skew sign detector
 - :func:`estimate_skew_msd`                                       — blind MSD + Parseval-slope skew estimator
-- :class:`TIBackgroundCalibrator`                                 — causal background offset/gain/skew tracker
+- :class:`TIBackgroundCalibrator`                                 — block-causal background offset/gain/skew tracker
 
 Planned: :func:`analyze_ti_spectrum`.
 """
