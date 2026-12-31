@@ -170,7 +170,7 @@ def test_frontend_uses_repository_models_and_discards_memory_wrap(monkeypatch, m
             called.append(_name)
             result = _original(self, *args, **kwargs)
             if _name == 'apply_memory_effect':
-                result[0] = 123.  # The np.roll wrap must not reach any evaluated sample.
+                result[0] = 123.  # Sample 0 warm-up transient must not reach any evaluated sample.
             return result
         monkeypatch.setattr(generator_type, name, spy)
     config = fb.FrontendConfig(memory=memory, noise_rms=0.)

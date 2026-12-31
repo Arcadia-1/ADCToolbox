@@ -44,7 +44,13 @@ def analyze_spectrum_polar(
         fixed_radial_range: Fixed radial range in dB. If None, auto-scales.
 
     Returns:
-        dict: Full results dictionary from compute_spectrum with coherent_averaging=True
+        dict: Performance metrics dictionary (``results['metrics']`` from
+            :func:`compute_spectrum` with ``coherent_averaging=True``, matching
+            :func:`analyze_spectrum`). Key fields include ``enob``, ``sndr_dbc``,
+            ``sfdr_dbc``, ``snr_dbc``, ``thd_dbc``, ``sig_pwr_dbfs``,
+            ``noise_floor_dbfs``, ``nsd_dbfs_hz``, and ``harmonics_dbc``.
+            For full spectrum arrays and frequency axes, call
+            :func:`compute_spectrum` directly.
     """
 
     # 1. --- Core Calculation ---

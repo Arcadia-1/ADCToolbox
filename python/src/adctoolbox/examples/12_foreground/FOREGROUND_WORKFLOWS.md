@@ -93,21 +93,20 @@ all 8192 samples. This is separate from the earlier GCN paper reproduction.
 Both plants call the existing `ADC_Signal_Generator` APIs. The static plant uses
 `apply_static_nonlinearity(x, k2=.015, k3=.04)`, hence
 `u = x + .015*x^2 + .04*x^3`. The memory plant additionally calls
-`apply_memory_effect(u, memory_strength=.04)`. That original API implements
-`q=floor(16*u)/16`, `l=floor(4096*(u-q))/4096`, then `q+l+.04*q_previous`.
-It includes coarse/fine quantization; it is not a linear FIR on the analog input.
-The static plant bypasses the memory API entirely (calling it with zero strength
-would still quantize). Both use seeded 10 microvolt RMS Gaussian noise and the
-original 14-bit `apply_quantization_noise` over [-1,1], with half an LSB added
-to express the returned lower-edge code at its midpoint. The original quantizer
-also produces the 16-bit monitor observations.
+`apply_memory_effect(u, memory_strength=.04)`, which adds causal previous-sample
+4-bit coarse MSB charge injection `u[n] + .04 * floor(16*u[n-1])/16` (with zero
+initial state before sample 0 and no hidden quantization of `u`). Both plants
+use seeded 10 microvolt RMS Gaussian noise and the original 14-bit
+`apply_quantization_noise` over [-1,1], with half an LSB added to express the
+returned lower-edge code at its midpoint. The original quantizer also produces
+the 16-bit monitor observations.
 
 Captures include 64 warm-up samples plus three history samples before sample
-zero. The memory API's `np.roll` wraps its first sample; this sample is discarded
-and never enters training or evaluation. The helper processes independent whole
-captures, not stateful converter blocks. Calibration sees only final quantized
-output and up to three preceding outputs. These are repository behavioral models,
-not measured hardware or a full multistage Pipeline ADC.
+zero so initial-state transients never enter training or evaluation. The helper
+processes independent whole captures, not stateful converter blocks. Calibration
+sees only final quantized output and up to three preceding outputs. These are
+repository behavioral models, not measured hardware or a full multistage Pipeline
+ADC.
 
 The previous custom `NonlinearFrontend` (gain .99, cubic, linear FIR) was removed.
 New manifests carry `repository_siggen_static_coarse_memory_v1`; old manifests

@@ -107,6 +107,114 @@ def test_rearrange_error_by_phase_and_value_exclude_deterministic_distortion():
     rv = rearrange_error_by_value(sig_hd2, norm_freq=f, n_bins=100, max_iterations=0)
     assert np.nanmedian(rv["error_rms"]) < 1e-3
 
+    # Issue #140: total_rms_v must include deterministic distortion (match full error RMS),
+    # while random_noise_rms_v and deterministic_rms_v decompose it orthogonally.
+    full_err_rms = float(np.sqrt(np.mean(rp["error"] ** 2)))
+    assert rp["total_rms_v"] == pytest.approx(full_err_rms, rel=1e-12)
+    assert rp["total_rms_v"] > 0.007
+    assert rp["deterministic_rms_v"] > 0.007
+    assert rp["random_noise_rms_v"] < 1e-3
+    assert rp["deterministic_rms_v"] ** 2 + rp["random_noise_rms_v"] ** 2 == pytest.approx(
+        rp["total_rms_v"] ** 2, rel=1e-12
+    )
+
+
+def test_rearrange_error_by_phase_identifiability_bounds_and_known_base_noise():
+    # Issue #148: equal AM=50 uV, PM=50 uV, base=0 uV produces the exact same
+    # phase-variance curve as AM=0, PM=0, base=50 uV. Unconstrained fitting
+    # must expose identifiable observables and feasible bounds containing truth,
+    # while supplying known_base_noise_rms_v uniquely closes the 3-param model.
+    N = 2**17
+    f = 1001.0 / N
+    A = 0.49
+    n = np.arange(N)
+    rng = np.random.default_rng(20261231)
+    am = rng.standard_normal(N) * 50e-6
+    pm = rng.standard_normal(N) * 50e-6 / A
+    sig_eq = (A + am) * np.sin(2 * np.pi * f * n + pm)
+
+    res_unc = rearrange_error_by_phase(
+        sig_eq, norm_freq=f, n_bins=100, include_base_noise=True, max_iterations=0
+    )
+    assert res_unc["identifiable_assumption"] == "excess_over_flat_floor"
+    assert res_unc["flat_floor_rms_v"] == pytest.approx(50e-6, rel=0.05)
+    assert abs(res_unc["cos2phi_coeff_v2"]) < 2e-10
+    assert res_unc["mean_random_var_v2"] == pytest.approx((50e-6) ** 2, rel=0.05)
+    # True values (50 uV AM, 50 uV PM, 0 uV base) must lie within reported feasible bounds
+    am_lo, am_hi = res_unc["am_noise_rms_bounds_v"]
+    pm_lo, pm_hi = res_unc["pm_noise_rms_bounds_v"]
+    bn_lo, bn_hi = res_unc["base_noise_rms_bounds_v"]
+    assert am_lo <= 50e-6 <= am_hi * 1.05
+    assert pm_lo <= 50e-6 <= pm_hi * 1.05
+    assert bn_lo == 0.0 and bn_hi == pytest.approx(50e-6, rel=0.05)
+
+    # Supplying known_base_noise_rms_v=0.0 uniquely identifies both AM and PM ≈ 50 uV
+    res_closed0 = rearrange_error_by_phase(
+        sig_eq,
+        norm_freq=f,
+        n_bins=100,
+        include_base_noise=True,
+        max_iterations=0,
+        known_base_noise_rms_v=0.0,
+    )
+    assert res_closed0["identifiable_assumption"] == "known_base_noise"
+    assert res_closed0["am_noise_rms_v"] == pytest.approx(50e-6, rel=0.05)
+    assert res_closed0["pm_noise_rms_v"] == pytest.approx(50e-6, rel=0.05)
+    assert res_closed0["base_noise_rms_v"] == 0.0
+    assert res_closed0["am_noise_rms_bounds_v"] == (
+        res_closed0["am_noise_rms_v"],
+        res_closed0["am_noise_rms_v"],
+    )
+
+    # Mixed AM=50 uV + PM=50 uV + known thermal=30 uV
+    th = rng.standard_normal(N) * 30e-6
+    sig_mix = sig_eq + th
+    res_mix = rearrange_error_by_phase(
+        sig_mix,
+        norm_freq=f,
+        n_bins=100,
+        include_base_noise=True,
+        max_iterations=0,
+        known_base_noise_rms_v=30e-6,
+    )
+    assert res_mix["am_noise_rms_v"] == pytest.approx(50e-6, rel=0.08)
+    assert res_mix["pm_noise_rms_v"] == pytest.approx(50e-6, rel=0.08)
+    assert res_mix["base_noise_rms_v"] == pytest.approx(30e-6)
+
+    # Plot legend reflects excess/flat-floor assumption and Total Random
+    from adctoolbox.aout.plot_rearranged_error_by_phase import plot_rearranged_error_by_phase
+    fig, (ax1, ax2) = plt.subplots(2, 1)
+    plot_rearranged_error_by_phase(res_unc, axes=(ax1, ax2))
+    labels = [t.get_text() for t in ax2.get_legend().get_texts()]
+    plt.close(fig)
+    assert any("Excess AM" in lbl for lbl in labels)
+    assert any("Excess PM" in lbl for lbl in labels)
+    assert any("Flat Floor" in lbl for lbl in labels)
+    assert any("Total Random" in lbl for lbl in labels)
+
+    # Invalid known_base_noise_rms_v raises ValueError (including bool)
+    with pytest.raises(ValueError, match="known_base_noise_rms_v"):
+        rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=-1e-6)
+    with pytest.raises(ValueError, match="known_base_noise_rms_v"):
+        rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=True)
+    with pytest.raises(ValueError, match="known_base_noise_rms_v"):
+        rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=np.array(True))
+    with pytest.raises(ValueError, match="include_base_noise=False"):
+        rearrange_error_by_phase(
+            sig_eq, norm_freq=f, include_base_noise=False, known_base_noise_rms_v=1e-5
+        )
+
+    # Oversized known_base_noise_rms_v emits RuntimeWarning and plot y-limit stays above curve
+    with pytest.warns(RuntimeWarning, match="exceeds observed flat floor"):
+        res_over = rearrange_error_by_phase(
+            sig_eq, norm_freq=f, n_bins=100, max_iterations=0, known_base_noise_rms_v=1e-2
+        )
+    assert res_over["am_noise_rms_v"] == 0.0 and res_over["pm_noise_rms_v"] == 0.0
+    fig_o, (axo1, axo2) = plt.subplots(2, 1)
+    plot_rearranged_error_by_phase(res_over, axes=(axo1, axo2))
+    assert axo2.get_ylim()[1] >= 1e-2
+    plt.close(fig_o)
+
 
 def test_analyze_error_pdf_kl_divergence_is_nonnegative():
     n = 4096
@@ -143,6 +251,97 @@ def test_phase_plane_fixes_eiv_lag_glitch_and_create_plot_false():
 
     with pytest.raises(ValueError, match="Lag"):
         analyze_phase_plane(s_gl, lag=0, create_plot=False)
+
+
+@pytest.mark.parametrize(
+    "positions,amps",
+    [
+        ([50], [0.5]),
+        ([0], [0.5]),
+        ([191], [0.5]),
+        ([2, 14], [0.5, 0.5]),          # leading + 2k (previously dropped 2, invented 8)
+        ([50, 62], [0.5, 0.5]),         # interior + 2k (previously invented midpoint 56)
+        ([50, 56], [0.5, 0.5]),         # interior + k same sign
+        ([50, 56], [0.5, -0.5]),        # interior + k opposite sign
+        ([177, 189], [0.5, 0.5]),       # trailing - 2k + trailing
+        ([1, 3], [0.5, 0.5]),           # both in leading boundary
+        ([188, 190], [0.5, 0.5]),       # both in trailing boundary
+        ([2, 189], [0.5, 0.5]),         # leading + trailing simultaneously
+        ([50, 51, 52], [0.5, -0.4, 0.6]),  # adjacent glitch burst
+    ],
+)
+def test_analyze_phase_plane_multi_glitch_attribution_no_ghosts_or_drops(positions, amps):
+    # Issue #142: overlapping glitches spaced by k or 2k or near endpoints must
+    # preserve every injected sample index without inventing ghost midpoints.
+    N = 192
+    n = np.arange(N)
+    x = np.sin(2 * np.pi * n / 24)
+    for p, a in zip(positions, amps):
+        x[p] += a
+    res = analyze_phase_plane(x, lag=6, detect_outliers=True, create_plot=False)
+    np.testing.assert_array_equal(res["outliers"], positions)
+
+
+def test_analyze_phase_plane_annotations_match_outlier_sample_coordinates():
+    N = 192
+    x = np.sin(2 * np.pi * np.arange(N) / 24)
+    x[189] += 0.5  # trailing sample >= N - lag
+    fig, ax = plt.subplots()
+    res = analyze_phase_plane(x, lag=6, detect_outliers=True, ax=ax, create_plot=True)
+    np.testing.assert_array_equal(res["outliers"], [189])
+    ann = [t for t in ax.texts if t.get_text() == "idx:189"]
+    assert len(ann) == 1
+    assert ann[0].xy == pytest.approx((x[183], x[189]))
+    plt.close(fig)
+
+
+def test_analyze_phase_plane_zero_false_positives_on_hd2_clipping_and_synced_plot():
+    # Red-team regressions: smooth HD2 and clipping must yield 0 false outliers,
+    # plotted red markers must stay synchronized with res["outliers"], and
+    # invalid threshold must raise ValueError.
+    n = np.arange(512)
+    s_hd2 = np.sin(2 * np.pi * 17 * n / 512) + 0.10 * np.sin(2 * np.pi * 34 * n / 512)
+    fig, ax = plt.subplots()
+    r_hd2 = analyze_phase_plane(s_hd2, lag="auto", ax=ax, create_plot=True)
+    assert len(r_hd2["outliers"]) == 0
+    assert len(ax.collections) == 1  # trajectory only, 0 red anomaly markers
+    plt.close(fig)
+
+    s_clip = np.clip(np.sin(2 * np.pi * 17 * n / 512), -0.8, 0.8)
+    r_clip = analyze_phase_plane(s_clip, lag="auto", create_plot=False)
+    assert len(r_clip["outliers"]) == 0
+
+    with pytest.raises(ValueError, match="threshold"):
+        analyze_phase_plane(s_hd2, lag=8, threshold=0.0, create_plot=False)
+    with pytest.raises(ValueError, match="threshold"):
+        analyze_phase_plane(s_hd2, lag=8, threshold=np.nan, create_plot=False)
+    with pytest.raises(ValueError, match="threshold"):
+        analyze_phase_plane(s_hd2, lag=8, threshold=True, create_plot=False)
+
+
+def test_analyze_phase_plane_large_sparkles_and_rational_frequencies():
+    # Round-2 red-team regressions (#142):
+    # 1) Multi-amplitude sparkles (2.5*A..1e6*A) must not bias circle center or auto-lag.
+    # 2) Rational frequencies (1/5, 2/5, 3/10, 1/3, 1/6, 1/7) with max |sin| < 0.98
+    #    must still use multi-lag consensus and avoid ghost midpoints.
+    rng = np.random.default_rng(123)
+    n = np.arange(512)
+    idx_true = [50, 120, 200, 310, 420]
+    for amp in (2.5, 3.5, 4.0, 1e6):
+        s = np.sin(2 * np.pi * 17 * n / 512 + 0.2) + 1e-3 * rng.standard_normal(512)
+        s[idx_true] += amp
+        res = analyze_phase_plane(s, lag="auto", create_plot=False)
+        np.testing.assert_array_equal(res["outliers"], idx_true)
+        assert res["lag"] == 8
+
+    for f in (1 / 5, 2 / 5, 3 / 10, 1 / 3, 1 / 6, 1 / 7):
+        s_clean = np.sin(2 * np.pi * f * n + 0.13)
+        k0 = analyze_phase_plane(s_clean, lag="auto", create_plot=False)["lag"]
+        expected = [100, 100 + 2 * k0]
+        s_gl = s_clean.copy()
+        s_gl[expected] += 3.0
+        res = analyze_phase_plane(s_gl, lag="auto", create_plot=False)
+        np.testing.assert_array_equal(res["outliers"], expected)
 
 
 def test_analyze_error_autocorr_residual_mode_and_max_lag_guard():

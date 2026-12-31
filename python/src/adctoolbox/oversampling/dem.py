@@ -175,19 +175,34 @@ def _rdwa(
     period: int,
     pattern_count: int,
 ) -> np.ndarray:
-    """Randomized DWA with per-permutation pointers to preserve 1st-order shaping."""
+    """Randomized DWA carrying global element usage across permutation switches.
+
+    Maintains a global modulo-sweep usage vector ``usage`` (with spread <= 1 at
+    every sample). On each sample, elements not yet selected in the current
+    sweep (``usage == 0``) are chosen first in the active random permutation's
+    order, followed by already-used elements (``usage == 1``) in the same
+    permutation order. Switching permutations every ``period`` samples therefore
+    breaks periodic DWA idle tones while strictly preserving 1st-order
+    (-30 dB/dec) mismatch shaping with cumulative spread <= 1.
+    """
     if codes.size == 0:
         return np.zeros((0, m), dtype=np.int8)
     patterns = np.vstack([rng.permutation(m) for _ in range(pattern_count)])
-    pointers = np.zeros(pattern_count, dtype=np.int64)
+    usage = np.zeros(m, dtype=np.int64)
     pat_idx = 0
     out = np.zeros((codes.size, m), dtype=np.int8)
     for n, count in enumerate(codes):
         c = int(count)
-        ptr = int(pointers[pat_idx])
-        base = _assign_circular(c, m, ptr)
-        pointers[pat_idx] = (ptr + c) % m
-        out[n] = base[patterns[pat_idx]]
+        if c == m:
+            out[n, :] = 1
+        elif c > 0:
+            perm = patterns[pat_idx]
+            u_perm = usage[perm]
+            order = np.concatenate((perm[u_perm == 0], perm[u_perm != 0]))
+            sel = order[:c]
+            out[n, sel] = 1
+            usage[sel] += 1
+            usage -= usage.min()
         if (n + 1) % period == 0:
             pat_idx = int(rng.integers(0, pattern_count))
     return out
@@ -250,8 +265,9 @@ def dem_select(
         - ``'filo_dwa'`` (alias ``'ldwa'``) — First-In Last-Out DWA (chain
           reordering; reduces tones and switching energy).
         - ``'rdwa'`` — Randomized DWA (periodic switching across a bank of
-          random permutations, maintaining per-permutation pointers so 1st-order
-          DC mismatch shaping is preserved).
+          random permutations while carrying global element usage across
+          switches so cumulative usage spread stays <= 1 and 1st-order
+          -30 dB/dec mismatch shaping is preserved while whitening idle tones).
         - ``'vq1'`` — 1st-order vector-quantizer mismatch shaper.
         - ``'vq2'`` — 2nd-order vector-quantizer mismatch shaper.
     rng : np.random.Generator, optional

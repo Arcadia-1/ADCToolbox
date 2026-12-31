@@ -3,6 +3,149 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
+def _estimate_circle_center(data: np.ndarray, lag: int, s_primary: float) -> float:
+    """Estimate robust phase-plane circle center immune to sparkles and partial cycles."""
+    d_med = float(np.median(data))
+    d_mad = max(float(np.median(np.abs(data - d_med))) * 1.4826, 1e-12)
+    keep_1d = np.abs(data - d_med) <= 2.2 * d_mad
+    c_fallback = float(np.mean(data[keep_1d])) if np.sum(keep_1d) >= 4 else d_med
+    if s_primary < 0.95:
+        return c_fallback
+
+    u = data[:-lag] - d_med
+    v = data[lag:] - d_med
+
+    def _fit_center(mask: np.ndarray) -> float | None:
+        if np.sum(mask) < 4:
+            return None
+        s = u[mask] + v[mask]
+        if float(np.std(s)) < 1e-12:
+            return None
+        w, _, rank, _ = np.linalg.lstsq(
+            np.column_stack([s, np.ones(len(s))]), u[mask] ** 2 + v[mask] ** 2, rcond=None
+        )
+        if rank < 2:
+            return None
+        dc = 0.5 * float(w[0])
+        return d_med + dc if abs(dc) <= 2.0 * d_mad else None
+
+    # Pass 1: exclude sparkles beyond clean-sine envelope before quadratic OLS
+    keep1 = (np.abs(u) <= 2.2 * d_mad) & (np.abs(v) <= 2.2 * d_mad)
+    if np.sum(keep1) < 4:
+        keep1 = (np.abs(u) <= 3.5 * d_mad) & (np.abs(v) <= 3.5 * d_mad)
+    c1 = _fit_center(keep1)
+    if c1 is None:
+        c1 = c_fallback
+
+    # Pass 2: trim radially around Pass-1 center to remove any in-envelope sparkles
+    r = np.sqrt((data[:-lag] - c1) ** 2 + (data[lag:] - c1) ** 2)
+    r_med = float(np.median(r))
+    dev = np.abs(r - r_med)
+    r_sig = max(float(np.median(dev)) * 1.4826, 1e-12)
+    keep2 = dev <= max(3.0 * r_sig, 0.05 * max(r_med, 1e-12))
+    c2 = _fit_center(keep2)
+    return c1 if c2 is None else c2
+
+
+def _estimate_dominant_freq(data: np.ndarray) -> tuple[float, int]:
+    """Estimate dominant normalized frequency from a sparkle-clipped Hann FFT."""
+    N = len(data)
+    d_med = float(np.median(data))
+    d_mad = max(float(np.median(np.abs(data - d_med))) * 1.4826, 1e-12)
+    d_clip = np.clip(data - d_med, -5.0 * d_mad, 5.0 * d_mad)
+    fft_mag = np.abs(np.fft.rfft(d_clip * np.hanning(N)))
+    fft_mag[0] = 0.0
+    peak_idx = int(np.argmax(fft_mag))
+    if 0 < peak_idx < len(fft_mag) - 1:
+        L, C, R = fft_mag[peak_idx - 1], fft_mag[peak_idx], fft_mag[peak_idx + 1]
+        if R >= L:
+            delta = (2.0 * R - C) / max(C + R, 1e-30)
+        else:
+            delta = -(2.0 * L - C) / max(C + L, 1e-30)
+        f_dom = (peak_idx + float(np.clip(delta, -0.5, 0.5))) / N
+    else:
+        f_dom = peak_idx / N
+    return f_dom, peak_idx
+
+
+def _circular_pair_mask(
+    data_centered: np.ndarray,
+    lag: int,
+    threshold: float,
+) -> tuple[np.ndarray, float, float]:
+    """Flag outlier pairs (x[n], x[n+lag]) on the circular phase-plane ring."""
+    u = data_centered[:-lag]
+    v = data_centered[lag:]
+    r = np.sqrt(u * u + v * v)
+    r_med = float(np.median(r))
+    dev = np.abs(r - r_med)
+    r_sig = max(float(np.median(dev)) * 1.4826, 1e-12)
+    return dev > (threshold * r_sig), r_med, r_sig
+
+
+def _attribute_sample_outliers(
+    data: np.ndarray,
+    primary_lag: int,
+    threshold: float,
+) -> np.ndarray:
+    """Return sample_outlier_mask via multi-lag circular phase-plane consensus.
+
+    Evaluates the circular phase-plane radius at ``primary_lag`` and up to 4
+    additional quadrature-equivalent lags (sharing the same ring radius and
+    thickness, so smooth HD2/clipping/AM/jitter trajectories never trigger
+    elliptical false positives). Taking a strict majority vote over all
+    in-bounds partners of each sample eliminates ghost midpoints (glitches
+    spaced by 2*lag) and boundary dropouts while remaining exact for isolated
+    glitches, lag-spaced pairs, bursts, and endpoint glitches.
+    """
+    N = len(data)
+    f_dom, _ = _estimate_dominant_freq(data)
+    s_primary = abs(float(np.sin(2.0 * np.pi * f_dom * primary_lag))) if f_dom > 0.0 else 0.0
+
+    c0 = _estimate_circle_center(data, primary_lag, s_primary)
+    d0 = data - c0
+
+    m_k, r_med_k, r_sig_k = _circular_pair_mask(d0, primary_lag, threshold)
+    if not np.any(m_k):
+        return np.zeros(N, dtype=bool)
+
+    s_thresh = min(0.98, 0.95 * s_primary) if s_primary >= 0.5 else 0.98
+    aux_cands: list[tuple[float, int]] = []
+    max_d = min(N - 1, max(12 * primary_lag, 256))
+    if f_dom > 0.0:
+        for d in range(1, max_d + 1):
+            if d == primary_lag:
+                continue
+            s_val = abs(float(np.sin(2.0 * np.pi * f_dom * d)))
+            if s_val >= s_thresh:
+                aux_cands.append((s_val, d))
+    aux_cands.sort(key=lambda item: (-round(item[0], 3), item[1]))
+
+    chosen: list[tuple[int, np.ndarray]] = [(primary_lag, m_k)]
+    for _, d in aux_cands:
+        if len(chosen) >= 5:
+            break
+        m_d, rm_d, rs_d = _circular_pair_mask(d0, d, threshold)
+        # Accept only lags sharing the same circular phase-plane geometry
+        if (
+            abs(rm_d - r_med_k) <= 0.05 * max(r_med_k, 1e-12)
+            and rs_d <= max(1.5 * r_sig_k, 1e-6 * max(r_med_k, 1.0))
+        ):
+            chosen.append((d, m_d))
+
+    votes = np.zeros(N, dtype=int)
+    trials = np.zeros(N, dtype=int)
+    for d, mask_d in chosen:
+        n_p = len(mask_d)
+        m_int = mask_d.astype(int)
+        votes[:n_p] += m_int
+        trials[:n_p] += 1
+        votes[d:] += m_int
+        trials[d:] += 1
+
+    return (trials > 0) & (votes * 2 > trials)
+
+
 def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshold=4.0, ax=None, title=None, create_plot: bool = True):
     """
     PhaseScope: Visualize ADC data in phase space to detect anomalies.
@@ -41,13 +184,9 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
     
     # --- 1. Auto-Lag Calculation (Deep Search Mode) ---
     if lag == 'auto':
-        # Remove DC
-        data_ac = data - np.mean(data)
-
-        # FFT to find dominant frequency
-        # Hanning window helps with spectral leakage for non-coherent sampling
-        fft_mag = np.abs(np.fft.rfft(data_ac * np.hanning(N)))
-        peak_idx = np.argmax(fft_mag[1:]) + 1
+        # Clip extreme sparkle codes before dominant-frequency FFT so massive
+        # outliers cannot distort auto-lag selection.
+        _, peak_idx = _estimate_dominant_freq(data)
         norm_freq = peak_idx / N  # fin / fs
 
         if norm_freq <= 0:
@@ -91,6 +230,14 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
     if k <= 0 or k >= N:
         raise ValueError(f"Lag {k} must be in [1, {N - 1}] for data length {N}.")
 
+    if isinstance(threshold, (bool, np.bool_)) or (
+        isinstance(threshold, np.ndarray) and threshold.dtype == np.bool_
+    ):
+        raise ValueError(f"threshold must be finite and positive, got {threshold!r}")
+    threshold_f = float(threshold)
+    if not np.isfinite(threshold_f) or threshold_f <= 0.0:
+        raise ValueError(f"threshold must be finite and positive, got {threshold!r}")
+
     # --- 2. Construct Phase Space Vectors ---
     # x axis: current sample, y axis: delayed sample
     x_vec = data[:-k]
@@ -101,52 +248,11 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
     sample_outlier_mask = np.zeros(N, dtype=bool)
 
     if detect_outliers:
-        # Center data to origin
-        xc = x_vec - np.mean(x_vec)
-        yc = y_vec - np.mean(y_vec)
-
-        # Calculate radius from center
-        radius = np.sqrt(xc**2 + yc**2)
-
-        # Robust statistics using MAD (Median Absolute Deviation)
-        # MAD is immune to outliers, unlike std which is pulled by large sparkle codes
-        r_median = np.median(radius)
-        deviation = np.abs(radius - r_median)
-        mad = np.median(deviation)
-
-        # Convert MAD to sigma-equivalent (1.4826 is the consistency constant for normal distribution)
-        r_sigma_robust = mad * 1.4826
-
-        # Prevent division by zero for perfect signals
-        if r_sigma_robust < 1e-12:
-            r_sigma_robust = 1e-12
-
-        # Flag points far from the "donut" ring
-        outlier_mask = deviation > (threshold * r_sigma_robust)
-
-        # A single glitch at sample m corrupts BOTH pair (m-k, m) and pair (m, m+k).
-        # Map pair flags back to true sample indices so each isolated glitch is
-        # reported once (at m) rather than twice (at m and m+k).
-        n_pairs = len(outlier_mask)
-        if n_pairs > 0:
-            # Interior samples [k, N-k): appear as y in pair m-k and x in pair m
-            if N > 2 * k:
-                sample_outlier_mask[k : N - k] = outlier_mask[: N - 2 * k] & outlier_mask[k:]
-            # Leading samples [0, min(k, n_pairs)): appear only as x in pair m
-            lead = min(k, n_pairs)
-            sample_outlier_mask[:lead] = outlier_mask[:lead] & ~np.concatenate(
-                (outlier_mask[k : k + lead], np.zeros(max(0, lead - max(0, n_pairs - k)), dtype=bool))
-            )
-            # Trailing samples [max(k, N-k), N): appear only as y in pair m-k
-            trail_start = max(k, N - k)
-            trail_len = N - trail_start
-            if trail_len > 0:
-                prev_pair = np.zeros(trail_len, dtype=bool)
-                for idx_t in range(trail_len):
-                    m_idx = trail_start + idx_t
-                    if m_idx - 2 * k >= 0:
-                        prev_pair[idx_t] = outlier_mask[m_idx - 2 * k]
-                sample_outlier_mask[trail_start:] = outlier_mask[trail_start - k :] & ~prev_pair
+        sample_outlier_mask = _attribute_sample_outliers(
+            data, primary_lag=k, threshold=threshold_f
+        )
+        # Keep plotted anomalous pairs strictly synchronized with confirmed outlier samples
+        outlier_mask = sample_outlier_mask[:-k] | sample_outlier_mask[k:]
 
     outlier_indices = np.flatnonzero(sample_outlier_mask)
 
@@ -171,11 +277,22 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
             ax.scatter(x_vec[outlier_mask], y_vec[outlier_mask],
                        s=20, c='red', marker='x', label='Anomalies', linewidth=1.5, zorder=10)
 
-            # Annotate the first few outliers
-            for i in range(min(3, len(outlier_indices))):
-                idx = outlier_indices[i]
-                ax.annotate(f'idx:{idx}', (x_vec[outlier_mask][i], y_vec[outlier_mask][i]),
+            # Annotate up to 3 confirmed outlier samples that belong to at least one plotted pair
+            n_pairs = len(x_vec)
+            annotated = 0
+            for idx in outlier_indices:
+                if annotated >= 3:
+                    break
+                if idx < n_pairs:
+                    pair_idx = int(idx)
+                elif idx >= k and (idx - k) < n_pairs:
+                    pair_idx = int(idx - k)
+                else:
+                    # When k > N // 2, interior samples in [N - k, k) are not in any plotted pair
+                    continue
+                ax.annotate(f'idx:{idx}', (x_vec[pair_idx], y_vec[pair_idx]),
                             fontsize=8, xytext=(5, 5), textcoords='offset points')
+                annotated += 1
 
         # Formatting
         if title is not None:

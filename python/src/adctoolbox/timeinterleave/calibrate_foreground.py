@@ -52,10 +52,11 @@ def calibrate_foreground(
         - ``'fft'``   — DFT phase rotation of the full-rate stream. Near
           machine-precision accuracy for a periodic record with energy below
           ``fs/2``; circular wrap at record boundaries.
-        - ``'farrow'`` — Lagrange FIR on the full-rate stream. Causal and
-          streaming-friendly. Accuracy and boundary transient length are set
-          by ``n_taps``; a short Lagrange filter loses accuracy towards
-          ``fs/2`` (about 60 dB of SFDR at 0.48 fs with 7 taps).
+        - ``'farrow'`` — Centered Lagrange FIR on the full-rate stream
+          (zero group delay, finite lookahead of ``n_taps // 2`` samples per
+          pass, no circular wrap at record boundaries). Accuracy and boundary
+          transient length are set by ``n_taps``; a short Lagrange filter loses
+          accuracy towards ``fs/2`` (about 60 dB of SFDR at 0.48 fs with 7 taps).
 
     n_taps : int, default 7
         Only consulted when ``skew_method == 'farrow'``; must be a positive odd

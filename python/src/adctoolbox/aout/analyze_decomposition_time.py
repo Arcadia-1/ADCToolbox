@@ -15,6 +15,7 @@ def analyze_decomposition_time(
     frequency: float = None,
     max_iterations: int = 100,
     tolerance: float = 1e-9,
+    max_scale_range: float | tuple[float, float] | list[float] | None = None,
 ) -> dict[str, Any]:
     """
     Analyze harmonic decomposition with time-domain visualization.
@@ -42,6 +43,9 @@ def analyze_decomposition_time(
         refinement stops early once it converges.
     tolerance : float, default=1e-9
         Frequency-refinement convergence threshold passed to fit_sine_4param.
+    max_scale_range : float or tuple[float, float], optional
+        Full-scale reference (scalar peak or ``(min, max)`` range) for
+        ``magnitudes_db`` and ``noise_db``. Defaults to record peak-to-peak.
 
     Returns
     -------
@@ -56,6 +60,7 @@ def analyze_decomposition_time(
         frequency=frequency,
         max_iterations=max_iterations,
         tolerance=tolerance,
+        max_scale_range=max_scale_range,
     )
 
     # 2. Plot

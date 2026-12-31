@@ -25,7 +25,7 @@ def plot_decomposition_polar(
         Dictionary from decompose_harmonic_error() containing:
         - 'magnitudes': Magnitude of each harmonic
         - 'phases': Phase of each harmonic in radians (relative to fundamental)
-        - 'magnitudes_db': Magnitude in dB relative to full scale
+        - 'magnitudes_db': Magnitude in dB relative to ``reference_scale_range``
         - 'noise_db': Noise floor in dB (for noise circle)
     harmonic : int, default=5
         Number of harmonics to display.

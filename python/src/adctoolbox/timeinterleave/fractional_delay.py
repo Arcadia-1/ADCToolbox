@@ -4,8 +4,8 @@ Two equivalent interfaces for applying a sub-sample time shift to a uniformly
 sampled signal — used by TI-ADC skew calibration but independently useful
 anywhere a fractional delay is needed.
 
-- :func:`fractional_delay_fft`    — frequency-domain phase rotation
-- :func:`fractional_delay_farrow` — time-domain Lagrange FIR (causal, streaming-friendly)
+- :func:`fractional_delay_fft`    — frequency-domain phase rotation (periodic / block-circular)
+- :func:`fractional_delay_farrow` — time-domain centered Lagrange FIR (finite lookahead, no circular wrap)
 
 Both obey the same sign convention: ``delay_sec > 0`` shifts the signal **later**
 in time (``y(t) = x(t - delay_sec)``); ``delay_sec < 0`` advances it.
@@ -61,12 +61,16 @@ def fractional_delay_farrow(
     n_taps: int = 7,
 ) -> np.ndarray:
     """
-    Apply a fractional-sample delay via a Lagrange FIR interpolator.
+    Apply a fractional-sample delay via a centered Lagrange FIR interpolator.
 
-    Causal / streaming alternative to :func:`fractional_delay_fft`. The
-    ``n_taps``-tap centered filter trades accuracy against boundary transient
-    length (``n_taps // 2`` samples on each end are unreliable, because the
-    centered convolution zero-pads the input edges).
+    Zero-group-delay finite-impulse-response alternative to
+    :func:`fractional_delay_fft` without circular wrap-around across record
+    boundaries. Because the ``n_taps``-tap kernel is centered on ``n`` (to
+    avoid shifting the output array index), ``y[n]`` has finite lookahead of
+    ``P = n_taps // 2`` samples around ``n - round(delay_sec * fs)``; it is
+    **not** sample-by-sample causal (a strictly causal streaming implementation
+    adds a fixed ``P``-sample group delay). Boundary transients extend over
+    ``P`` samples on each edge where the convolution zero-pads the input.
 
     Parameters
     ----------
@@ -75,7 +79,7 @@ def fractional_delay_farrow(
     fs : float
     n_taps : int, default 7
         Must be a positive odd integer. 5–9 is typical; higher = flatter
-        passband but longer transient.
+        passband but longer lookahead and boundary transient (``n_taps // 2``).
 
     Returns
     -------
@@ -83,9 +87,11 @@ def fractional_delay_farrow(
 
     Notes
     -----
-    The delay is split into an integer part (applied by zero-padded shift) and
-    a fractional remainder in ``(-0.5, 0.5]`` handled by the centered Lagrange
-    filter. When ``delay_sec == 0`` the filter is an impulse at the center tap.
+    The delay is split into an integer part ``D_int = round(delay_sec * fs)``
+    (applied by zero-padded shift) and a fractional remainder in ``[-0.5, 0.5]``
+    handled by the centered Lagrange filter. Perturbing ``x[t]`` affects
+    ``y[n]`` only when ``|t - (n - D_int)| <= n_taps // 2``. When
+    ``delay_sec == 0`` the filter is an impulse at the center tap.
     """
     if n_taps % 2 == 0 or n_taps < 1:
         raise ValueError(f"n_taps must be a positive odd integer, got {n_taps}")

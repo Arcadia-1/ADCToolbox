@@ -45,9 +45,9 @@ def capture(config, *, size, seed, frequencies, amplitudes, phases, chirp=False,
     """One independent capture, including warm-up and history before sample zero.
 
     Call the original static/memory/quantizer APIs without reimplementing them.
-    The memory API uses np.roll: its wrapped first sample is discarded, together
-    with the warm-up. This helper does not promise stateful block conversion.
-    A zero memory setting bypasses that API, including its coarse/fine quantizer.
+    Warm-up samples before sample zero absorb initial memory transients. This
+    helper does not promise stateful block conversion. A zero memory setting
+    skips apply_memory_effect (which is an exact identity at strength 0).
     """
     if config.model_id != MODEL_ID:
         raise ValueError('Unsupported foreground model identity')

@@ -97,7 +97,7 @@ architecture experiments are not interchangeable estimators.
   `from adctoolbox import estimate_skew_direction_mad, estimate_skew_msd, TIBackgroundCalibrator`
   Blind skew polarity (`estimate_skew_direction_mad`) for VDL steering,
   quantitative MSD + Parseval-slope skew estimation (`estimate_skew_msd`), and
-  causal closed-loop offset/gain/skew tracking (`TIBackgroundCalibrator`).
+  block-causal closed-loop offset/gain/skew tracking (`TIBackgroundCalibrator`).
   See `08_time_interleave/exp_ti02_autocorr_background_skew_calibration.py` and
   `08_time_interleave/exp_ti03_background_ti_calibration.py`.
 

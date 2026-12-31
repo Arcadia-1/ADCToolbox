@@ -150,24 +150,43 @@ def plot_rearranged_error_by_phase(results: dict, axes=None, ax=None, title: str
         pm_curve = np.sqrt(pm_var_plot * pm_sen + base_noise_var_plot)
         total_curve = np.sqrt(am_var_plot * am_sen + pm_var_plot * pm_sen + base_noise_var_plot)
 
-        # Legend labels show REDISTRIBUTED physical values (after overlap adjustment)
+        # Legend labels reflect the exact identifiability assumption
         am_str = _format_value_with_unit(am_noise_rms_v)
         pm_str = _format_value_with_unit(pm_noise_rms_v)
         pm_rad_str = '0.00 urad' if pm_noise_rms_rad < 1e-12 else f'{pm_noise_rms_rad * 1e6:.2f} urad'
         base_noise_str = _format_value_with_unit(base_noise_rms_v)
-        total_rms = results.get('total_rms_v', 0.0)
-        total_str = _format_value_with_unit(total_rms)
+        random_rms = results.get('random_noise_rms_v', results.get('total_rms_v', 0.0))
+        random_str = _format_value_with_unit(random_rms)
+        assumption = results.get(
+            'identifiable_assumption',
+            'excess_over_flat_floor' if include_base_noise else 'zero_base_noise',
+        )
 
-        ax2.plot(phase_bins_deg, am_curve, 'b-', linewidth=2, label=f'AM = {am_str}')
-        ax2.plot(phase_bins_deg, pm_curve, 'r-', linewidth=2, label=f'PM = {pm_str} ({pm_rad_str})')
+        if assumption == 'excess_over_flat_floor':
+            am_label = f'Excess AM = {am_str}'
+            pm_label = f'Excess PM = {pm_str} ({pm_rad_str})'
+            base_label = f'Flat Floor (Base+Overlap) = {base_noise_str}'
+        elif assumption == 'known_base_noise':
+            am_label = f'AM = {am_str}'
+            pm_label = f'PM = {pm_str} ({pm_rad_str})'
+            base_label = f'Base Noise (known) = {base_noise_str}'
+        else:
+            am_label = f'AM = {am_str}'
+            pm_label = f'PM = {pm_str} ({pm_rad_str})'
+            base_label = f'Base Noise = {base_noise_str}'
+
+        ax2.plot(phase_bins_deg, am_curve, 'b-', linewidth=2, label=am_label)
+        ax2.plot(phase_bins_deg, pm_curve, 'r-', linewidth=2, label=pm_label)
         if include_base_noise:
             base_noise_curve = np.full_like(phase_bins_deg, np.sqrt(base_noise_var_plot))
-            ax2.plot(phase_bins_deg, base_noise_curve, 'g-', linewidth=1.5, label=f'Base Noise = {base_noise_str}')
-        ax2.plot(phase_bins_deg, total_curve, 'k--', linewidth=2, label=f'Total = {total_str}')
+            ax2.plot(phase_bins_deg, base_noise_curve, 'g-', linewidth=1.5, label=base_label)
+        ax2.plot(phase_bins_deg, total_curve, 'k--', linewidth=2, label=f'Total Random = {random_str}')
 
         ax2.set_xlim([0, 360])
-        max_rms = np.nanmax(bin_error_rms_v)
-        ax2.set_ylim([0, max_rms * 1.5])
+        bar_max = float(np.nanmax(bin_error_rms_v)) if np.any(np.isfinite(bin_error_rms_v)) else 0.0
+        curve_max = float(np.nanmax(total_curve)) if np.any(np.isfinite(total_curve)) else 0.0
+        max_rms = max(bar_max, curve_max)
+        ax2.set_ylim([0, max_rms * 1.5 if max_rms > 0.0 else 1.0])
         ax2.set_ylabel('RMS Error')
         ax2.set_title('RMS Error vs Phase')
         ax2.legend(loc='upper left', fontsize=9)

@@ -4,7 +4,7 @@ The custom `NonlinearFrontend` converter has been removed. `exp_cal03/05` now
 call the original `ADC_Signal_Generator.apply_static_nonlinearity`,
 `apply_memory_effect` and `apply_quantization_noise`. See packaged
 `FOREGROUND_WORKFLOWS.md` for exact composition,
-coarse/fine quantization, memory wrap handling, references and reproduction.
+causal coarse-MSB memory feedback, warm-up handling, references and reproduction.
 
 The acceptance rerun uses 400 training and 40 validation captures of 8192 points,
 stride 16 (204,800 / 20,480 rows), seeds 11/22/33, and 200 MLP iterations.
@@ -29,9 +29,9 @@ separately, not called single-tone SNDR/SFDR. Run `audit_repository_foreground.p
 with `--baseline`, `--mixed`, `--fresh` and a new `--output` JSON path.
 
 Of 12 MLP fits, 0 satisfy optimizer convergence. An iteration limit is
-not convergence; independent validation selects the saved iterate. The original
-memory API includes coarse/fine quantization and discontinuous code feedback,
-so the removed smooth FIR scores do not apply. The nominal input gain also
+not convergence; independent validation selects the saved iterate. The
+memory API adds causal delayed 4-bit coarse-MSB feedback (discontinuous in
+input voltage), so the removed smooth FIR scores do not apply. The nominal input gain also
 changed from .99 to 1 to use the original static API directly. Fixed device
 parameters across seeds do not constitute device Monte Carlo.
 

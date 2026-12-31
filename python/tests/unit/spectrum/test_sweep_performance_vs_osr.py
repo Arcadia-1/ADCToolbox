@@ -228,3 +228,77 @@ def test_enob_formula():
     expected_enob = (result['sndr'] - 1.76) / 6.02
     np.testing.assert_allclose(result['enob'], expected_enob, atol=1e-10)
     plt.close('all')
+
+
+def test_high_osr_white_noise_no_unconditional_mask_bias():
+    # Issue #153: on white noise (with in-band fundamental), high-OSR SNDR must
+    # not suffer +5 dB optimistic bias from unconditional DC/fundamental masking,
+    # and must agree closely with unmasked MATLAB perfosr.m semantics.
+    N = 8192
+    n = np.arange(N)
+    osr = np.array([64.0, 256.0, 1024.0, 2048.0])
+    sndr_auto = np.zeros(len(osr))
+    sndr_unmasked = np.zeros(len(osr))
+    n_trials = 30
+    for trial in range(n_trials):
+        rng = np.random.default_rng(1000 + trial)
+        y = 0.45 * np.sin(2 * np.pi * 20 * n / N + 0.2) + 0.5 + 1e-3 * rng.standard_normal(N)
+        sndr_auto += sweep_performance_vs_osr(y, osr=osr, create_plot=False)['sndr']
+        sndr_unmasked += sweep_performance_vs_osr(
+            y, osr=osr, create_plot=False, mask_leakage=False
+        )['sndr']
+
+    sndr_auto /= n_trials
+    sndr_unmasked /= n_trials
+    truth = 10.0 * np.log10(0.45**2 / 2.0 / (1e-6 / osr))
+
+    # Must match unmasked perfosr.m within < 0.5 dB and theory within 1.5 dB at OSR 1024/2048
+    np.testing.assert_allclose(sndr_auto, sndr_unmasked, atol=0.5)
+    assert np.all(np.abs(sndr_auto - truth) < 1.5)
+
+    with pytest.raises(ValueError, match="mask_leakage"):
+        sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage="invalid")
+
+    # np.bool_ is accepted identically to Python bool
+    r_np_false = sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage=np.bool_(False))
+    r_py_false = sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage=False)
+    np.testing.assert_allclose(r_np_false['sndr'], r_py_false['sndr'], atol=1e-12)
+    r_np_true = sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage=np.bool_(True))
+    r_py_true = sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage=True)
+    np.testing.assert_allclose(r_np_true['sndr'], r_py_true['sndr'], atol=1e-12)
+
+
+def test_shaped_dsm_low_fund_bin_and_dc_leakage_auto_masking():
+    # Round-2 red-team regression (#153):
+    # 1) Low fund_bin (e.g. 3.37 cycles) must NOT truncate upper fundamental
+    #    masking (fund_bin + 1..+3), and auto-masking must match mask_leakage=True.
+    # 2) Shaped 2nd/3rd-order DSMs must detrend the sloped floor so DC and
+    #    fundamental leakage are still caught at high OSR.
+    def _sim_dsm3(n_samples, fin_cycles, phase=0.0):
+        idx = np.arange(n_samples)
+        u = 0.35 * np.sin(2.0 * np.pi * fin_cycles * idx / n_samples + phase)
+        y = np.zeros(n_samples)
+        b0, b1, b2 = 0.044, 0.288, 0.800
+        x1 = x2 = x3 = 0.0
+        for i in range(n_samples):
+            v = 1.0 if x3 >= 0.0 else -1.0
+            y[i] = v
+            err_i = u[i] - v
+            x1 += b0 * err_i
+            x2 += x1 + b1 * err_i
+            x3 += x2 + b2 * err_i
+        return y
+
+    osr_low = np.array([32.0, 64.0, 128.0, 256.0, 512.0, 1024.0])
+    y_low = _sim_dsm3(32768, 3.37)
+    r_auto_low = sweep_performance_vs_osr(y_low, osr=osr_low, create_plot=False, mask_leakage="auto")
+    r_true_low = sweep_performance_vs_osr(y_low, osr=osr_low, create_plot=False, mask_leakage=True)
+    np.testing.assert_allclose(r_auto_low['sndr'], r_true_low['sndr'], atol=0.5)
+    assert r_auto_low['sndr'][-1] > 120.0
+
+    y_mid = _sim_dsm3(32768, 7.0, phase=1.1)
+    r_auto_mid = sweep_performance_vs_osr(y_mid, osr=np.array([64.0, 256.0, 1024.0]), create_plot=False)
+    r_true_mid = sweep_performance_vs_osr(
+        y_mid, osr=np.array([64.0, 256.0, 1024.0]), create_plot=False, mask_leakage=True
+    )
+    np.testing.assert_allclose(r_auto_mid['sndr'], r_true_mid['sndr'], atol=0.5)
