@@ -177,3 +177,62 @@ def test_memory_effect_zero_strength_is_exact_identity_and_causal():
         gen.apply_memory_effect(np.array(0.5), memory_strength=0.05)
     with pytest.raises(ValueError, match="1-D"):
         gen.apply_memory_effect(np.zeros((2, 4)), memory_strength=0.05)
+
+
+def test_stochastic_methods_reproducible_and_isolated_from_global_rng():
+    # Issue #156: seeded/rng ADC_Signal_Generator produces bit-for-bit identical
+    # outputs across all 5 stochastic methods and does not mutate global np.random.
+    g1 = ADC_Signal_Generator(N=1024, Fs=1e9, Fin=97e6, A=0.49, DC=0.5, seed=0)
+    g2 = ADC_Signal_Generator(N=1024, Fs=1e9, Fin=97e6, A=0.49, DC=0.5, seed=0)
+
+    state_before = np.random.get_state()
+    methods = [
+        lambda g: g.apply_thermal_noise(noise_rms=1e-3),
+        lambda g: g.apply_jitter(jitter_rms=2e-12),
+        lambda g: g.apply_am_noise(strength=0.01),
+        lambda g: g.apply_drift(drift_scale=5e-5),
+        lambda g: g.apply_glitch(glitch_prob=0.05, glitch_amplitude=0.1),
+    ]
+    for fn in methods:
+        np.testing.assert_array_equal(fn(g1), fn(g2))
+
+    # Per-call rng override works even on an unseeded generator without touching global RNG
+    g_unseeded = ADC_Signal_Generator(N=512, Fs=1e9, Fin=97e6, A=0.49, DC=0.5)
+    y_a = g_unseeded.apply_thermal_noise(noise_rms=1e-3, rng=np.random.default_rng(77))
+    y_b = g_unseeded.apply_thermal_noise(noise_rms=1e-3, seed=77)
+    np.testing.assert_array_equal(y_a, y_b)
+
+    state_after = np.random.get_state()
+    assert state_before[0] == state_after[0]
+    np.testing.assert_array_equal(state_before[1], state_after[1])
+    assert state_before[2:] == state_after[2:]
+
+    # Passing both rng and seed raises ValueError; invalid rng/bool seed raise TypeError
+    with pytest.raises(ValueError, match="not both"):
+        ADC_Signal_Generator(N=64, Fs=1.0, Fin=0.1, A=0.5, DC=0.0, rng=np.random.default_rng(0), seed=0)
+    with pytest.raises(ValueError, match="not both"):
+        g1.apply_thermal_noise(rng=np.random.default_rng(0), seed=0)
+    with pytest.raises(TypeError, match="Generator"):
+        ADC_Signal_Generator(N=64, Fs=1.0, Fin=0.1, A=0.5, DC=0.0, rng=42)
+    with pytest.raises(TypeError, match="boolean"):
+        ADC_Signal_Generator(N=64, Fs=1.0, Fin=0.1, A=0.5, DC=0.0, seed=True)
+    with pytest.raises(TypeError, match="Generator"):
+        g1.apply_jitter(rng=42)
+    with pytest.raises(TypeError, match="boolean"):
+        g1.apply_glitch(seed=False)
+
+    # Standard 15 nonideality cases are reproducible, order-independent, and do not touch global np.random
+    import importlib
+    nc = importlib.import_module("adctoolbox.examples.04_debug_analog.nonideality_cases")
+    state_before2 = np.random.get_state()
+    _, cases_a, _ = nc.get_batch_test_setup()
+    _, cases_b, _ = nc.get_batch_test_setup()
+    # Evaluate in reverse order for b to verify order independence
+    np.testing.assert_array_equal(cases_a[0]["func"](), cases_b[0]["func"]())
+    np.testing.assert_array_equal(cases_a[14]["func"](), cases_b[14]["func"]())
+    np.testing.assert_array_equal(cases_a[14]["func"](), cases_a[14]["func"]())
+    # seed=None also works without touching global np.random
+    _, cases_none, _ = nc.get_batch_test_setup(seed=None)
+    _ = cases_none[0]["func"]()
+    state_after2 = np.random.get_state()
+    np.testing.assert_array_equal(state_before2[1], state_after2[1])

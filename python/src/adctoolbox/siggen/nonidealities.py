@@ -27,16 +27,63 @@ class ADC_Signal_Generator:
         Input signal amplitude (e.g., 0.49)
     DC : float
         Input signal DC offset (e.g., 0.5)
+    rng : np.random.Generator, optional
+        Isolated random generator used by stochastic methods
+        (``apply_thermal_noise``, ``apply_jitter``, ``apply_am_noise``,
+        ``apply_drift``, ``apply_glitch``). Mutually exclusive with ``seed``.
+    seed : int, optional
+        Seed used to create an isolated ``np.random.Generator`` stored on
+        ``self.rng``. When both ``rng`` and ``seed`` are omitted, ``self.rng``
+        is ``None`` and stochastic methods fall back to legacy global
+        ``np.random`` for backward compatibility.
     """
 
-    def __init__(self, N, Fs, Fin, A, DC):
+    @staticmethod
+    def _validate_rng_seed(rng, seed):
+        if rng is not None and seed is not None:
+            raise ValueError("Pass either `rng` or `seed`, not both")
+        if rng is not None and not isinstance(rng, np.random.Generator):
+            raise TypeError(
+                f"rng must be a numpy.random.Generator, got {type(rng).__name__}"
+            )
+        if isinstance(seed, (bool, np.bool_)):
+            raise TypeError("seed must not be a boolean")
+
+    def __init__(self, N, Fs, Fin, A, DC, *, rng=None, seed=None):
         """Initialize ADC_Signal_Generator with signal parameters."""
+        self._validate_rng_seed(rng, seed)
         self.N = N
         self.Fs = Fs
         self.Fin = Fin
         self.A = A
         self.DC = DC
         self.t = np.arange(N) / Fs
+        if rng is not None:
+            self.rng = rng
+        elif seed is not None:
+            self.rng = np.random.default_rng(seed)
+        else:
+            self.rng = None
+
+    def _resolve_rng(self, rng=None, seed=None):
+        self._validate_rng_seed(rng, seed)
+        if rng is not None:
+            return rng
+        if seed is not None:
+            return np.random.default_rng(seed)
+        return self.rng
+
+    def _draw_standard_normal(self, size: int, rng=None, seed=None) -> np.ndarray:
+        gen = self._resolve_rng(rng=rng, seed=seed)
+        if gen is not None:
+            return gen.standard_normal(size)
+        return np.random.randn(size)
+
+    def _draw_uniform(self, size: int, rng=None, seed=None) -> np.ndarray:
+        gen = self._resolve_rng(rng=rng, seed=seed)
+        if gen is not None:
+            return gen.random(size)
+        return np.random.rand(size)
 
     def _get_base_signal(self):
         """Generate clean sine wave: A*sin(2π*Fin*t) + DC (no noise)."""
@@ -52,10 +99,10 @@ class ADC_Signal_Generator:
         """Return clean sine wave: A*sin(2π*Fin*t) + DC (explicit public interface)."""
         return self.A * np.sin(2 * np.pi * self.Fin * self.t) + self.DC
 
-    def apply_thermal_noise(self, input_signal=None, noise_rms=50e-6):
-        """Apply white thermal noise. Params: input_signal (None->clean), noise_rms (default 50e-6)."""
+    def apply_thermal_noise(self, input_signal=None, noise_rms=50e-6, *, rng=None, seed=None):
+        """Apply white thermal noise. Params: input_signal (None->clean), noise_rms (default 50e-6), rng/seed."""
         signal = self._resolve_signal(input_signal)
-        noise = np.random.randn(self.N) * noise_rms
+        noise = self._draw_standard_normal(self.N, rng=rng, seed=seed) * noise_rms
         return signal + noise
 
     def apply_quantization_noise(self, input_signal=None, n_bits=10, quant_range=(0.0, 1.0)):
@@ -75,7 +122,7 @@ class ADC_Signal_Generator:
         # 4. Code to Voltage (Reconstruction)
         return codes * lsb + v_min
     
-    def apply_jitter(self, input_signal=None, jitter_rms=2e-12):
+    def apply_jitter(self, input_signal=None, jitter_rms=2e-12, *, rng=None, seed=None):
         """
         Apply sampling jitter.
         
@@ -85,7 +132,7 @@ class ADC_Signal_Generator:
           same jitter causes on the generator's own sine (Preserves previous errors).
         """
         # 1. Generate timing jitter
-        t_jitter = np.random.randn(self.N) * jitter_rms
+        t_jitter = self._draw_standard_normal(self.N, rng=rng, seed=seed) * jitter_rms
 
         total_phase = 2 * np.pi * self.Fin * (self.t + t_jitter)
         if input_signal is None:
@@ -355,20 +402,21 @@ class ADC_Signal_Generator:
 
         return signal_settled + self.DC
 
-    def apply_am_noise(self, input_signal=None, strength=0.01):
+    def apply_am_noise(self, input_signal=None, strength=0.01, *, rng=None, seed=None):
         """
         Apply random AM noise (Multiplicative Thermal Noise).
 
         Params:
             input_signal: The signal to modulate.
             strength: RMS level of the noise relative to signal amplitude.
+            rng / seed: Optional isolated RNG override.
 
         Note:
             There is no frequency parameter because white noise contains all frequencies.
         """
         signal = self._resolve_signal(input_signal)
         signal_ac = signal - self.DC
-        am_envelope = 1 + strength * np.random.normal(loc=0.0, scale=1.0, size=len(self.t))
+        am_envelope = 1 + strength * self._draw_standard_normal(len(self.t), rng=rng, seed=seed)
 
         signal_am = signal_ac * am_envelope
         return signal_am + self.DC
@@ -395,19 +443,19 @@ class ADC_Signal_Generator:
         
         return signal_clipped
 
-    def apply_drift(self, input_signal=None, drift_scale=5e-5):
-        """Apply drift (low-frequency random walk). Params: input_signal, drift_scale (default 5e-5)."""
+    def apply_drift(self, input_signal=None, drift_scale=5e-5, *, rng=None, seed=None):
+        """Apply drift (low-frequency random walk). Params: input_signal, drift_scale (default 5e-5), rng/seed."""
         signal = self._resolve_signal(input_signal)
-        drift_steps = np.random.randn(self.N) * drift_scale
+        drift_steps = self._draw_standard_normal(self.N, rng=rng, seed=seed) * drift_scale
         drift_walk = np.cumsum(drift_steps)
         b, a = scipy_signal.butter(2, 0.001)
         drift = scipy_signal.filtfilt(b, a, drift_walk)
         return signal + drift
 
-    def apply_glitch(self, input_signal=None, glitch_prob=0.00015, glitch_amplitude=0.1):
-        """Apply random glitches. Params: input_signal, glitch_prob (default 0.00015 = 0.015%), glitch_amplitude (default 0.1)."""
+    def apply_glitch(self, input_signal=None, glitch_prob=0.00015, glitch_amplitude=0.1, *, rng=None, seed=None):
+        """Apply random glitches. Params: input_signal, glitch_prob (default 0.00015 = 0.015%), glitch_amplitude (default 0.1), rng/seed."""
         signal = self._resolve_signal(input_signal)
-        glitch_mask = np.random.rand(self.N) < glitch_prob
+        glitch_mask = self._draw_uniform(self.N, rng=rng, seed=seed) < glitch_prob
         glitch = glitch_mask * glitch_amplitude
         return signal + glitch
 
