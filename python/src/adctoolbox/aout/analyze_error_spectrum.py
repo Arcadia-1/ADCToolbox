@@ -4,11 +4,50 @@ Analyzes the spectrum of the fitting error signal directly to reveal
 frequency components and error characteristics.
 """
 
+import numpy as np
 import matplotlib.pyplot as plt
 
 from adctoolbox.spectrum import analyze_spectrum
 from adctoolbox.fundamentals.fit_sine_4param import fit_sine_4param
 from adctoolbox.aout._fit_diagnostics import extract_fit_diagnostics
+
+
+def _resolve_residual_max_scale_range(max_scale_range):
+    """Convert an ADC full-scale declaration into a centered peak amplitude for residuals.
+
+    Because ``error_signal = signal - sig_ideal`` is zero-centered, passing a
+    unipolar ADC tuple like ``(0, 1)`` directly to ``analyze_spectrum`` triggers
+    false raw-range overrange warnings whenever residuals go negative. Converting
+    ``(lo, hi)`` to its equivalent centered peak ``0.5 * (hi - lo)`` preserves
+    exact dBFS scaling (matching ``_prepare_fft_input``) while checking overrange
+    against ``±0.5 * (hi - lo)``.
+    """
+    if max_scale_range is None:
+        return None
+    if isinstance(max_scale_range, (bool, np.bool_)):
+        raise ValueError(
+            f"max_scale_range must be a positive scalar peak or (min, max) pair, got {max_scale_range!r}"
+        )
+    if np.ndim(max_scale_range) > 0:
+        raw = np.asarray(max_scale_range)
+        if raw.dtype == bool or any(isinstance(v, (bool, np.bool_)) for v in raw.ravel()):
+            raise ValueError(f"max_scale_range elements must be numeric, not bool: {max_scale_range!r}")
+        arr = raw.astype(float)
+        if arr.ndim != 1 or arr.size != 2:
+            raise ValueError(
+                f"max_scale_range sequence must have 2 elements (min, max), got shape {arr.shape}"
+            )
+        lo, hi = float(arr[0]), float(arr[1])
+        if not (np.isfinite(lo) and np.isfinite(hi)) or hi <= lo:
+            raise ValueError(
+                f"max_scale_range (min, max) must be finite with max > min, got ({lo}, {hi})"
+            )
+        return 0.5 * (hi - lo)
+
+    peak = float(max_scale_range)
+    if not np.isfinite(peak) or peak <= 0.0:
+        raise ValueError(f"max_scale_range scalar peak must be finite and > 0, got {max_scale_range!r}")
+    return peak
 
 def analyze_error_spectrum(signal, fs=1, frequency=None, create_plot: bool = True,
                            ax=None, title: str = None, max_iterations: int = 100,
@@ -42,11 +81,16 @@ def analyze_error_spectrum(signal, fs=1, frequency=None, create_plot: bool = Tru
     return_fit : bool, default=False
         If True, include scalar sine-fit diagnostics under result['fit'].
     max_scale_range : float or tuple/list, optional
-        Full-scale reference passed to analyze_spectrum for residual scaling.
-        If None, the residual is self-normalized, which is useful for viewing
-        frequency fingerprints but does not preserve ADC full-scale dBFS
-        meaning. Pass the ADC range, for example (0, 1), to report the
-        residual spectrum relative to ADC full scale.
+        Full-scale reference for residual dBFS scaling (matching
+        ``analyze_spectrum`` conventions):
+
+        - ``None`` (default): residual is self-normalized to its own peak range.
+        - ``(min, max)`` pair (e.g. ``(0, 1)`` or ``(-1, 1)``): ADC full-scale
+          span ``max - min``; converted internally to centered peak amplitude
+          ``0.5 * (max - min)`` for the zero-centered residual so unipolar ADC
+          ranges do not emit spurious below-min overrange warnings.
+        - scalar float: centered peak amplitude (half of full-scale span, e.g.
+          ``0.5`` is equivalent to ``(0, 1)`` and ``1.0`` to ``(-1, 1)``).
 
     Returns
     -------
@@ -88,6 +132,7 @@ def analyze_error_spectrum(signal, fs=1, frequency=None, create_plot: bool = Tru
 
     # Compute error
     error_signal = signal - sig_ideal
+    residual_scale_range = _resolve_residual_max_scale_range(max_scale_range)
     error_scale = "residual" if max_scale_range is None else "adc_full_scale"
     ylabel = "Error Spectrum (dB, residual FS)" if max_scale_range is None else "Error Spectrum (dBFS)"
 
@@ -100,7 +145,7 @@ def analyze_error_spectrum(signal, fs=1, frequency=None, create_plot: bool = Tru
         result = analyze_spectrum(
             error_signal,
             fs=fs,
-            max_scale_range=max_scale_range,
+            max_scale_range=residual_scale_range,
             show_label=False,
             max_harmonic=5,
         )
@@ -115,7 +160,7 @@ def analyze_error_spectrum(signal, fs=1, frequency=None, create_plot: bool = Tru
         result = analyze_spectrum(
             error_signal,
             fs=fs,
-            max_scale_range=max_scale_range,
+            max_scale_range=residual_scale_range,
             show_label=False,
             max_harmonic=5,
             create_plot=False,

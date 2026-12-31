@@ -111,6 +111,53 @@ def test_analyze_error_spectrum_adc_full_scale_reference():
     assert adc_ref['sig_pwr_dbfs'] < residual_ref['sig_pwr_dbfs'] - 40
 
 
+def test_analyze_error_spectrum_unipolar_range_no_false_warning_and_scalar_equivalence():
+    # Issue #154: zero-centered residuals normalized against unipolar ADC range
+    # (0, 1) must NOT trigger spurious overrange warnings, must match equivalent
+    # centered scalar peak 0.5 identically, and must still warn on true overrange.
+    import warnings
+
+    N = 4096
+    Fs = 100e6
+    freq = 37 / N
+    t = np.arange(N)
+    rng = np.random.default_rng(7)
+    signal = (
+        0.49 * np.sin(2 * np.pi * freq * t)
+        + 0.5
+        + 0.02 * np.sin(2 * np.pi * 2 * freq * t)
+        + 1e-4 * rng.standard_normal(N)
+    )
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r_tuple = analyze_error_spectrum(
+            signal, fs=Fs, frequency=freq, max_iterations=0, create_plot=False, max_scale_range=(0, 1)
+        )
+        r_scalar = analyze_error_spectrum(
+            signal, fs=Fs, frequency=freq, max_iterations=0, create_plot=False, max_scale_range=0.5
+        )
+    overrange_warns = [w for w in caught if "max_scale_range" in str(w.message)]
+    assert overrange_warns == []
+    assert r_tuple['error_spectrum_max_scale_range'] == (0, 1)
+    assert r_tuple['sig_pwr_dbfs'] == pytest.approx(r_scalar['sig_pwr_dbfs'], abs=1e-12)
+    assert r_tuple['noise_floor_dbfs'] == pytest.approx(r_scalar['noise_floor_dbfs'], abs=1e-12)
+
+    # Truly overrange residual (exceeds ±0.5 half-FSR for (0, 1)) must still warn
+    sig_huge_err = signal.copy()
+    sig_huge_err[100] += 0.8
+    with pytest.warns(RuntimeWarning, match="max_scale_range"):
+        analyze_error_spectrum(
+            sig_huge_err, fs=Fs, frequency=freq, max_iterations=0, create_plot=False, max_scale_range=(0, 1)
+        )
+
+    for bad in (0.0, -0.5, True, (1.0, 0.0), (0.0, 0.0), (0.0, 0.5, 1.0)):
+        with pytest.raises(ValueError, match="max_scale_range"):
+            analyze_error_spectrum(
+                signal, fs=Fs, frequency=freq, max_iterations=0, create_plot=False, max_scale_range=bad
+            )
+
+
 def test_analyze_error_spectrum_adc_full_scale_plot_label():
     """The plotted residual spectrum label reflects the full-scale reference."""
     N = 2048
