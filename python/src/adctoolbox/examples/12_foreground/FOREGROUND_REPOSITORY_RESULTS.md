@@ -82,8 +82,9 @@ bit solver uses a separate full-record protocol. See `FOREGROUND_BITWEIGHTS.md`.
 
 ## Combined mismatch and nonlinearity
 
-Both errors are present in the same device. Default budgets are 64 mixed training
-/ 8 validation captures, 8192 samples, stride 8, three seeds and 1000 MLP iterations.
+Both errors are present in the same device. Full (`--full`) budgets are 64 mixed
+training / 8 validation captures, 8192 samples, stride 8, three seeds and 1000 MLP
+iterations.
 Each cell is mean SNDR / SFDR (dB) across 15 single-tone conditions per seed.
 The cascade requires internal decisions and an additional 8192-sample calibration
 capture injected at the SAR input, bypassing frontend nonlinearity. See

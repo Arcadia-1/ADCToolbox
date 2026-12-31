@@ -431,10 +431,8 @@ not better-looking calibration results.
   covering positive, negative and zero mismatch, two selections, three coarse
   codes and four PN sums. This verifies algebraic consistency only, not a
   physical implementation or calibration performance.
-- From the repository root,
-  `python docs/experiments/check_hdc_model_basis_20261102.py --output <new JSON path>`
-  repeats these checks; it does not overwrite an existing record.
+- From the `python/` directory,
+  `pytest tests/unit/test_hdc_model_algebra.py` repeats all 216 rational charge
+  and truncation-bound checks.
 - The bound for truncating a first-order pole to a one-tap FIR is analytic; it
   is not an ADC measurement or a convergence experiment.
-- The [audit record](hdc-model-basis-audit-20261102.json) stores the computed
-  results and the SHA-256 of the five model sources examined.

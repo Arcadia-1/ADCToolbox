@@ -1,11 +1,13 @@
 """Fixed-model control for single-tone versus mixed-excitation training.
 
-Consumes a completed exp_cal03 run. Refit the SAME polynomial structures using
-the same capture/row budget, with half single-tone and half two-tone captures.
-By default the saved single-tone-trained MLP is only a reference. --retrain-mlp
-also trains it on the mixed captures with separate mixed validation captures,
-retaining the baseline network size, optimizer budget and validation row budget.
-Test conditions remain identical and do not select degrees or regularization.
+Run directly with no arguments to consume (or auto-generate) the default
+exp_cal03 run in output/foreground_nonlinear/ and write results to
+output/foreground_excitation/ (refreshed when --output is omitted; explicit
+--output DIR requires a new/empty directory). Pass --full (when --baseline is
+omitted) to ensure the default baseline uses the full 3-seed exp_cal03 sweep.
+Refits the SAME polynomial structures using the same capture/row budget, with
+half single-tone and half two-tone captures. Pass --retrain-mlp to also retrain
+the MLP on mixed captures with separate mixed validation captures.
 """
 import os
 for _name in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
@@ -15,6 +17,7 @@ import argparse
 import hashlib
 import inspect
 import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -77,18 +80,79 @@ def aggregate(rows):
     return summaries
 
 
+def _baseline_ready(baseline, *, require_full):
+    try:
+        if baseline.is_symlink() or not baseline.is_dir():
+            return False
+        cfg = json.loads((baseline/'configuration.json').read_text(encoding='utf-8'))
+        if not isinstance(cfg, dict) or cfg.get('plant_model') != ex.fb.MODEL_ID:
+            return False
+        if require_full and not (
+            cfg.get('size') == 8192 and cfg.get('records') == 32
+            and cfg.get('validation_records') == 8 and cfg.get('iterations') == 200
+            and cfg.get('seeds') == [11, 22, 33] and cfg.get('plants') == ['static', 'memory']
+        ):
+            return False
+        if not ((baseline/'summary.json').is_file() and (baseline/'test_metrics.csv').is_file()):
+            return False
+        for plant in cfg['plants']:
+            for seed in cfg['seeds']:
+                if not (baseline/f'{plant}_seed{seed}'/'data_manifest.json').is_file():
+                    return False
+        return True
+    except (OSError, json.JSONDecodeError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--baseline', type=Path, required=True)
+    parser.add_argument('--baseline', type=Path, default=None)
+    parser.add_argument('--full', action='store_true',
+                        help='Use/generate the full 3-seed exp_cal03 baseline when --baseline is omitted')
     parser.add_argument('--retrain-mlp', action='store_true',
                         help='Train a mixed-excitation MLP with independent mixed validation records')
-    parser.add_argument('--output', type=Path, default=Path(__file__).parent/'output'/'foreground_excitation')
+    parser.add_argument('--output', type=Path, default=None)
     args = parser.parse_args(argv)
-    cfg = json.loads((args.baseline/'configuration.json').read_text())
-    if cfg.get('plant_model') != ex.fb.MODEL_ID:
-        parser.error('Legacy/custom baseline: rerun exp_cal03 with the repository model')
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('Choose a new or empty output directory')
+    if args.full and args.baseline is not None:
+        parser.error('Cannot combine --full with an explicit --baseline; baseline determines sweep size')
+    default_baseline = Path(__file__).parent/'output'/'foreground_nonlinear'
+    default_output = Path(__file__).parent/'output'/'foreground_excitation'
+    # Validate explicit --output and --baseline BEFORE touching default baseline state.
+    if args.output is not None:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Choose a new or empty output directory')
+        if args.baseline is None and args.output.resolve() == default_baseline.resolve():
+            parser.error('Choose an --output directory distinct from the auto-generated baseline')
+    else:
+        if default_output.is_symlink() or (default_output.exists() and not default_output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {default_output}')
+    if args.baseline is not None:
+        if args.output is None and args.baseline.resolve() == default_output.resolve():
+            parser.error('Explicit --baseline matches the default output directory; pass a distinct --output')
+        if not (args.baseline/'configuration.json').is_file():
+            parser.error(f'Baseline configuration.json not found in {args.baseline}; '
+                         'run exp_cal03_foreground_nonlinear.py first')
+        try:
+            cfg = json.loads((args.baseline/'configuration.json').read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError) as exc:
+            parser.error(f'Invalid baseline configuration.json in {args.baseline}: {exc}')
+        if not isinstance(cfg, dict) or cfg.get('plant_model') != ex.fb.MODEL_ID:
+            parser.error('Legacy/custom baseline: rerun exp_cal03 with the repository model')
+    else:
+        args.baseline = default_baseline
+        if args.baseline.is_symlink() or (args.baseline.exists() and not args.baseline.is_dir()):
+            parser.error(f'Default baseline path exists and is not a regular directory: {args.baseline}')
+        if not _baseline_ready(args.baseline, require_full=args.full):
+            if args.baseline.exists():
+                shutil.rmtree(args.baseline)
+            ex.main((['--full'] if args.full else []) + ['--output', str(args.baseline)])
+        cfg = json.loads((args.baseline/'configuration.json').read_text(encoding='utf-8'))
+    if args.output is None:
+        args.output = default_output
+        if args.output.exists():
+            shutil.rmtree(args.output)
     args.output.mkdir(parents=True, exist_ok=True)
     sources = [Path(__file__), Path(ex.__file__), Path(ex.fb.__file__),
                Path(inspect.getfile(fit_calibration_polynomial)), Path(inspect.getfile(ex.metrics)),

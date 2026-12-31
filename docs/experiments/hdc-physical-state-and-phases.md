@@ -438,19 +438,11 @@ model change.**
   per-capacitor state computation in ideal virtual ground and under three
   finite open-loop gains. These are equation checks, not transistor simulation
   or calibration acceptance.
-- The [audit record](hdc-physical-state-phases-audit-20261102.json) contains the
-  numerical bounds, check counts and the hashes of the five model sources. Its
-  script hash belongs to a copy of the
-  [check script](check_hdc_physical_equations_20261102.py) without the
-  `--output` option; the committed script differs from it only by that option,
-  so a new record carries a different script hash.
-- From the repository root, run the two-step audit:
-  `python docs/experiments/check_hdc_model_basis_20261102.py --output <model.json>`
-  followed by
-  `python docs/experiments/check_hdc_physical_equations_20261102.py --model-audit <model.json> --output <physical.json>`.
-  The physical-equation check requires all six model sources to match the hashes
-  in `--model-audit` and stops otherwise (also enforced by
-  `python/tests/unit/test_hdc_audit_commands.py`).
+- All 512 ideal-virtual-ground state transitions, 128 equal-reset cancellation
+  checks, 384 static finite-gain charge relations, and 1536 finite-gain state
+  transitions are verified automatically in CI by
+  `python/tests/unit/test_hdc_model_algebra.py`
+  (`cd python && pytest tests/unit/test_hdc_model_algebra.py`).
 - Figs. 13–16 of the HDC paper were checked against local renderings. The Keane
   author site could not be accessed directly, so its equations come from the
   readable preprint mirror; the candidate phases above do not paraphrase

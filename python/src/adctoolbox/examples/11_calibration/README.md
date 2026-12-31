@@ -44,23 +44,26 @@ The frozen sine-fit baseline is retained as a control for Dither tracking.
 
 ## Run
 
-From the copied examples directory:
+Every `exp_cal*.py` script in this directory runs directly with zero arguments
+using a fast single-seed default and refreshes its default `output/<name>/`
+directory:
 
 ```bash
 python 11_calibration/exp_cal01_dither_background.py
 ```
 
-The default run executes three scenarios, two waveforms and three seeds.
-For a short execution/plotting check, not a convergence qualification:
+Pass `--full` for the full multi-seed research sweeps, and pass an explicit
+`--output DIR` for immutable archival runs (existing non-empty directories are
+never overwritten when `--output` is supplied):
 
 ```bash
-python 11_calibration/exp_cal01_dither_background.py --blocks 64 --block-size 2048 --foreground-blocks 2 --seeds 11 --scenarios constant --waveforms sine --output output/dither_smoke
+python 11_calibration/exp_cal01_dither_background.py --full --output output/dither_full
 ```
 
 Figures, per-block CSV trajectories, configuration/source hashes, foreground
-fits and aggregate statistics are saved under `output/dither_background/`.
-Use a fresh `--output` directory when changing parameters or source versions.
-No GUI window, neural-network library or external measurement file is needed.
+fits and aggregate statistics are saved under `output/dither_background/` by
+default. No GUI window, neural-network library or external measurement file is
+needed.
 
 ## Physical model and observable signals
 
@@ -153,9 +156,13 @@ the same continuous input and identical analog-noise draws. They make the
 comparison to ordinary operation without injected PN explicit. The tracker
 does not see this counterfactual probe-off path.
 
-## Default experiments
+## Full (`--full`) vs. fast default experiments
 
-| Item | Value |
+Running without arguments executes a fast single-seed sweep (`--blocks 128
+--block-size 4096 --foreground-blocks 8 --seeds 11`, all 3 scenarios x 2
+waveforms). Pass `--full` for the full multi-seed sweep listed below:
+
+| Item | Full (`--full`) value |
 | --- | --- |
 | Sampling frequency | 100 MS/s, behavioral timing convention |
 | Foreground acquisition | 32 blocks x 32768 samples, about 10.49 ms |

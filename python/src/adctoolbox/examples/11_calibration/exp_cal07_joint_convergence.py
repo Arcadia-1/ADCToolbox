@@ -1,6 +1,9 @@
 """Separate finite averaging, weak identification and bias at fixed dither.
 
-Run directly from a copied examples tree. See JOINT_CONVERGENCE.md.
+Run directly with no arguments for a fast single-seed sweep into
+output/joint_convergence/ (refreshed when --output is omitted). Pass --full
+for the full 3-seed sweep; explicit --output DIR requires a new/empty directory.
+See JOINT_CONVERGENCE.md.
 """
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import shutil
 
 import matplotlib
 matplotlib.use('Agg')
@@ -151,7 +155,9 @@ def summarize_long(arrays, seed, size):
                 cosines.append(float(scaled[:, 0] @ scaled[:, 1]))
                 conditions.append(float(np.linalg.cond(scaled)))
                 count = i+1
-                if count not in (64, 128, 256, 512, 1024, len(stats)):
+                checkpoints = ((8, 16, 32, len(stats)) if len(stats) < 64
+                               else (64, 128, 256, 512, 1024, len(stats)))
+                if count not in checkpoints:
                     continue
                 tail = estimates[3*count//4:]
                 row = dict(seed=seed, plant=label, method=method, blocks=count, samples=count*size,
@@ -250,16 +256,35 @@ def plot(rows, long_rows, output, seed, size):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--blocks', type=int, default=256)
-    parser.add_argument('--long-blocks', type=int, default=1024)
-    parser.add_argument('--block-size', type=int, default=32768)
-    parser.add_argument('--seeds', type=int, nargs='+', default=[101, 202, 303])
+    parser.add_argument('--output', type=Path, default=None)
+    parser.add_argument('--full', action='store_true',
+                        help='Run full multi-seed research sweep instead of the fast default')
+    parser.add_argument('--blocks', type=int, default=None)
+    parser.add_argument('--long-blocks', type=int, default=None)
+    parser.add_argument('--block-size', type=int, default=None)
+    parser.add_argument('--seeds', type=int, nargs='+', default=None)
     args = parser.parse_args(argv)
+    if args.blocks is None:
+        args.blocks = 256 if args.full else 16
+    if args.long_blocks is None:
+        args.long_blocks = 1024 if args.full else 32
+    if args.block_size is None:
+        args.block_size = 32768 if args.full else 2048
+    if args.seeds is None:
+        args.seeds = [101, 202, 303] if args.full else [101]
     if min(args.blocks, args.long_blocks) < 8 or args.block_size < 256:
         parser.error('Require at least 8 blocks and block-size >= 256')
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('Output must be new or empty')
+    if args.output is None:
+        args.output = Path(__file__).parent/'output'/'joint_convergence'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Output must be new or empty')
     args.output.mkdir(parents=True, exist_ok=True)
     sources = [Path(__file__), Path(jc.__file__), Path(jm.__file__), Path(previous.__file__),
                Path(jm.__file__).with_name('dither_mechanisms.py')]

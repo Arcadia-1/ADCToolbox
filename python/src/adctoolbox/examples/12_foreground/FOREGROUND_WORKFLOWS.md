@@ -73,11 +73,14 @@ From the copied examples directory:
 python 12_foreground/exp_cal03_foreground_nonlinear.py
 ```
 
-The default is 32 training and 8 validation records per case, 8192 points each,
-two plants, and three seeds. The larger acceptance experiment uses:
+Running without arguments executes a fast single-seed sweep (16 training and 4
+validation records per case, 4096 points each, two plants, seed 11) and
+refreshes `output/foreground_nonlinear/`. Pass `--full` for the 3-seed
+32-training / 8-validation 8192-point sweep. The larger acceptance experiment
+uses `--full` with expanded record counts:
 
 ```bash
-python 12_foreground/exp_cal03_foreground_nonlinear.py --records 400 --validation-records 40 --output output/foreground_acceptance
+python 12_foreground/exp_cal03_foreground_nonlinear.py --full --records 400 --validation-records 40 --output output/foreground_acceptance
 ```
 
 The fixed fitting stride is 16. Thus the larger run captures 3,276,800 training
@@ -155,7 +158,7 @@ after averaging conditions within each seed.
 
 Artifacts include configuration, model identity and source snapshots/hashes, per-record split manifests,
 JSON models, MLP training/validation history, per-test metrics, aggregate CSV/JSON,
-and a comparison figure. A nonempty output directory is rejected.
+and a comparison figure. An explicit nonempty `--output` directory is rejected.
 Single-tone CSV fields explicitly include `sndr_db` and `sfdr_db`; these are null
 for multi-tone and chirp captures. Single-tone results are cross-checked against
 the public spectrum analyzer when its detected fundamental matches the intended
@@ -218,7 +221,7 @@ python 12_foreground/audit_foreground_transfer.py --baseline output/foreground_a
 ```
 
 For each plant/seed, this generates four records each of random two, three and
-five tones (72 captures for the default two plants and three seeds). Frequencies
+five tones (72 captures for the `--full` two plants and three seeds). Frequencies
 exclude all saved training, validation and original test bins for that case.
 Peak amplitude budgets span [0.20, 0.85], split randomly among tones. It compares
 raw output and the frozen static polynomial, history polynomial and MLP from

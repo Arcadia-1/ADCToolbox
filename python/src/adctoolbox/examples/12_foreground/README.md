@@ -19,4 +19,9 @@ part of each protocol. These results are behavioral, not measured silicon.
 The earlier custom FIR converter was removed before this extraction. Historical
 evidence keeps its original paths and source hashes; use its matching snapshot
 for exact replay. Current manifests distinguish the repository model explicitly.
-Use fresh output directories; existing results are never overwritten.
+All `exp_cal*.py` scripts run directly with zero arguments using fast defaults
+(refreshing `output/<name>/`, with `exp_cal05` auto-generating its default
+baseline when needed). Pass `--full` for the full multi-seed research sweeps
+and an explicit `--output DIR` when you want immutable archival directories
+(existing non-empty directories are never overwritten when `--output` is
+supplied).

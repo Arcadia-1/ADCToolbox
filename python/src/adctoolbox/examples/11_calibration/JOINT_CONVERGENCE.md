@@ -14,12 +14,17 @@ their identifiability and stability have actually been verified.
 This is an example, not a public API.
 
 ```bash
-python 11_calibration/exp_cal07_joint_convergence.py --output output/joint_convergence
+python 11_calibration/exp_cal07_joint_convergence.py
+python 11_calibration/exp_cal07_joint_convergence.py --full --output output/joint_convergence_full
 ```
 
-The default uses independent validation seeds 101, 202, 303; only seed 44 was
-used in the small exploratory comparison. Probe peak is fixed at **0.2**,
-input peak at 0.8, block size at 32768. All methods process identical captures.
+Running without arguments executes a fast single-seed sweep (`--blocks 16
+--long-blocks 32 --block-size 2048 --seeds 101`) into
+`output/joint_convergence/`. Pass `--full` for the full 3-seed study using
+independent validation seeds 101, 202, 303, block size 32768, 256 normal blocks,
+and 1024 long-record blocks (only seed 44 was used in the small exploratory
+comparison). Probe peak is fixed at **0.2**, input peak at 0.8. All methods
+process identical captures.
 The probe is the samplewise weighted sum `(2*p31+p29)/3`, not concatenated
 time segments, Gaussian noise, or a single binary PN. Its actual injected
 levels are `{-0.2,-0.2/3,+0.2/3,+0.2}` in the normalized `w/2` coordinate.

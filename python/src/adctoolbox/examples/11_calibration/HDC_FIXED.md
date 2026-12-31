@@ -29,11 +29,14 @@ should use `adctoolbox.DitherHDCTracker`.
 
 Run from the `11_calibration/` folder of a workspace copied with
 `adctoolbox-get-examples` (or from `python/src/adctoolbox/examples/11_calibration/`
-in a repository checkout), with a new output directory each time:
+in a repository checkout). Running `exp_cal08_hdc_fixed.py` with no arguments
+runs a fast single-seed 2^20-sample sweep into `output/hdc_fixed/`; pass `--full`
+with a new `--output` directory for the full 2^27-sample 3-seed study:
 
 ```bash
 cd adctoolbox_examples/11_calibration
-python exp_cal08_hdc_fixed.py --output runs/hdc-main
+python exp_cal08_hdc_fixed.py
+python exp_cal08_hdc_fixed.py --full --output runs/hdc-main
 python exp_cal08_hdc_fixed.py --output runs/hdc-long --total-log2 30 --window-log2 28 --seeds 404 --kinds sine --scenario constant
 python hdc_fixed_controls.py --output runs/hdc-controls
 python hdc_small_signal.py --output runs/hdc-small
@@ -52,7 +55,7 @@ Newton inverse in `oracle()` is strictly an evaluation control.
 | Signal amplitude | `--input-peak`; `run_case(peak=...)` | 0.8, distinct from Dither amplitude |
 | Backend resolution | `--backend-bits`; `Plant(bits=...)` | 13 bits |
 | Backend noise RMS | `--noise-rms`; `Plant(noise=...)` | 0.0002, before backend quantization |
-| Record/window size | `--total-log2`, `--window-log2` | 27 and 24; samples and correlations per dump |
+| Record/window size | `--total-log2`, `--window-log2` | Fast default 20 and 16 (`--full`: 27 and 24); samples and correlations per dump |
 | PN seed and input scenario | `--seeds`, `--kinds`, `--scenario` | Recorded in each run configuration |
 | Fixed word format | `Tracker(fraction=..., bits=...)` | F=24, W=28; Python interface, not a main CLI option |
 | Accumulator/delay | `Tracker(accumulator_bits=..., controller_latency=...)` | W+L and 512 clocks; Python interface |
@@ -375,8 +378,8 @@ controller arithmetic is heavily shared.
 
 ## Evaluation and range
 
-The main run uses three independent seeds, a coherent high-frequency sine
-and two tones, and 2^27 samples/case. The default window is 2^24 (167.77 ms
+The main (`--full`) run uses three independent seeds, a coherent high-frequency
+sine and two tones, and 2^27 samples/case. Its window is 2^24 (167.77 ms
 at 100 MS/s); the matched short-window control uses 2^20 (10.49 ms). The long
 constant-device test uses 2^28 (2.684 s) and 2^30 total samples, seed 404.
 Final metrics average per-FFT dB values over the last quarter, using 32768-point

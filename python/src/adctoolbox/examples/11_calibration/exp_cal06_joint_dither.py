@@ -1,7 +1,9 @@
 """Joint gain/memory/capacitor/nonlinearity background calibration experiment.
 
-Run directly from a copied examples tree. Uses only NumPy/SciPy/Matplotlib.
-Never overwrites a nonempty output directory. See JOINT_DITHER.md.
+Run directly with no arguments for a fast single-seed sweep into
+output/joint_dither/ (refreshed when --output is omitted). Pass --full for the
+full 3-seed research sweep; explicit --output DIR never overwrites a nonempty
+directory. Uses only NumPy/SciPy/Matplotlib. See JOINT_DITHER.md.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 
 import matplotlib
@@ -272,10 +275,12 @@ def plot_results(traces, headroom_rows, output):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,default=Path(__file__).parent/'output'/'joint_dither')
-    parser.add_argument('--blocks',type=int,default=256)
-    parser.add_argument('--block-size',type=int,default=32768)
-    parser.add_argument('--seeds',nargs='+',type=int,default=[11,22,33])
+    parser.add_argument('--output',type=Path,default=None)
+    parser.add_argument('--full',action='store_true',
+                        help='Run full multi-seed research sweep instead of the fast default')
+    parser.add_argument('--blocks',type=int,default=None)
+    parser.add_argument('--block-size',type=int,default=None)
+    parser.add_argument('--seeds',nargs='+',type=int,default=None)
     parser.add_argument('--waveforms',nargs='+',choices=['sine','multitone'],
                         default=['sine','multitone'])
     parser.add_argument('--scenarios',nargs='+',choices=['constant','step'],
@@ -284,6 +289,12 @@ def main(argv=None):
     parser.add_argument('--peak',type=float,default=.8)
     parser.add_argument('--rate',type=float,default=.04)
     args=parser.parse_args(argv)
+    if args.blocks is None:
+        args.blocks = 256 if args.full else 32
+    if args.block_size is None:
+        args.block_size = 32768 if args.full else 4096
+    if args.seeds is None:
+        args.seeds = [11,22,33] if args.full else [11]
     if args.blocks<16 or args.blocks%4 or args.block_size<1024 or args.block_size%2:
         parser.error('Require blocks >=16 divisible by 4, even block-size >=1024')
     if not (0 < args.amplitude <= 1 and 0 < args.peak <= 1 and 0 < args.rate <= 1):
@@ -291,8 +302,17 @@ def main(argv=None):
     for values in (args.seeds,args.waveforms,args.scenarios):
         if len(values)!=len(set(values)):
             parser.error('Duplicate selections are not allowed')
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('Choose a new or empty output directory')
+    if args.output is None:
+        args.output=Path(__file__).parent/'output'/'joint_dither'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Choose a new or empty output directory')
     args.output.mkdir(parents=True,exist_ok=True)
     try:
         revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=Path(__file__).parent,
@@ -300,7 +320,8 @@ def main(argv=None):
     except (OSError,subprocess.CalledProcessError):
         revision=None
     sources=[Path(__file__),Path(jm.__file__),Path(dm.__file__)]
-    config=dict(**{**vars(args),'output':str(args.output.resolve())},fs_hz=FS,
+    config=dict(**{**{k:v for k,v in vars(args).items() if k!='full'},
+                   'output':str(args.output.resolve())},fs_hz=FS,
                 initial_parameters=asdict(jm.INITIAL),final_parameters=asdict(jm.FINAL),
                 backend_bits=13,backend_noise_rms=.0002,relative_parameter_bands=RELATIVE_BANDS,
                 python=platform.python_version(),numpy=np.__version__,scipy=scipy.__version__,
