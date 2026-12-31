@@ -2,7 +2,7 @@
 common_gen_sinewave;
 
 %% Sinewave in Nyquist Zones 2 and 3 (defined relative to Fs)
-Foffset = 100e6;
+Foffset = 0.04 * Fs; % 100 MHz at Fs = 2.5 GHz (stays cleanly inside Zones 2 & 3 for any Fs)
 Nyquist_Zone_Fins = [
     0.5 * Fs + Foffset  % Zone 2: (Fs/2, Fs] -> ~1.35 GHz at Fs = 2.5 GHz
     1.0 * Fs + Foffset  % Zone 3: (Fs, 3*Fs/2] -> ~2.60 GHz at Fs = 2.5 GHz

@@ -66,14 +66,13 @@ function [sine, err, har, oth, freq] = tomdec(sig, varargin)
     freq = p.Results.freq;
     order = round(p.Results.order);
     disp = p.Results.disp;
-    freqProvided = ~ismember('freq', p.UsingDefaults);
 
     % Ensure sig is a column vector
     sig = sig(:);
     N = length(sig);
 
-    % Auto-detect frequency if not explicitly provided
-    if ~freqProvided
+    % Auto-detect frequency if not provided (freq <= 0 sentinel matches adcpanel/errsin)
+    if freq <= 0
         freq = findfreq(sig);
     end
 

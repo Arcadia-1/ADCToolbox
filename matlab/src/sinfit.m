@@ -107,52 +107,67 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
     verbose = p.Results.verbose;
     niter = p.Results.niter;
 
+    % Center signal before FFT and least-squares solves so large DC offsets
+    % do not cause floating-point cancellation against small AC components.
+    sig_mean = mean(sig);
+    sig_c = sig - sig_mean;
+
+    % Shared edge threshold separating DC / Nyquist from interior frequencies
+    edge_tol = 1e-10;
+    min_freq = edge_tol;
+    max_freq = 0.5 - edge_tol;
+
     % Automatic frequency estimation using FFT with parabolic interpolation
     if(f0 == 0)
         fsearch = 1;  % Auto-enable fine search when frequency is auto-estimated
-        spec = abs(fft(sig));
-        spec(1) = 0;  % Remove DC component
-        % Retain bins 1 .. floor(N/2)+1 so even-N records include the Nyquist bin (N/2 + 1)
-        nspec = floor(N / 2) + 1;
-        spec = spec(1:nspec);
-
-        % Find peak bin
-        [peak_val, k0] = max(spec);
-
-        if peak_val == 0 || N < 2
-            % Constant (pure DC) signal: no AC energy
+        if N < 2 || max(sig) == min(sig)
+            % Constant (pure DC) or single-sample signal: no AC energy
             f0 = 0;
             fsearch = 0;
-        elseif k0 > 1 && k0 < nspec
-            % Interior bin: 2-point parabolic interpolation toward taller neighbor
-            if spec(k0 + 1) > spec(k0 - 1)
-                r = 1;  % Right neighbor is higher
+        else
+            spec = abs(fft(sig_c));
+            spec(1) = 0;  % Remove DC bin
+            % Retain bins 1 .. floor(N/2)+1 so even-N records include Nyquist (N/2 + 1)
+            nspec = floor(N / 2) + 1;
+            spec = spec(1:nspec);
+
+            [peak_val, k0] = max(spec);
+            if peak_val == 0
+                f0 = 0;
+                fsearch = 0;
+            elseif k0 > 1 && k0 < nspec
+                % Interior bin: 2-point parabolic interpolation toward taller neighbor
+                if spec(k0 + 1) > spec(k0 - 1)
+                    r = 1;  % Right neighbor is higher
+                else
+                    r = -1; % Left neighbor is higher
+                end
+                k_neighbor = k0 + r;
+                denom = spec(k0) + spec(k_neighbor);
+                if denom > 0
+                    f0 = (k0 - 1 + r * spec(k_neighbor) / denom) / N;
+                else
+                    f0 = (k0 - 1) / N;
+                end
+            elseif mod(N, 2) == 1 && k0 == nspec && k0 > 2 && spec(k0 - 1) > 1e-12 * spec(k0)
+                % Odd-N top bin (strictly below Nyquist) with left-neighbor leakage.
+                % For even N, keep f0 = 0.5 at the Nyquist bin to avoid ill-conditioned
+                % near-Nyquist 3-param quadrature blowup; the refinement nudge below
+                % still recovers true near-Nyquist tones when Nyquist residual is large.
+                f0 = (k0 - 1 - spec(k0 - 1) / (spec(k0) + spec(k0 - 1))) / N;
             else
-                r = -1; % Left neighbor is higher
-            end
-            k_neighbor = k0 + r;
-            denom = spec(k0) + spec(k_neighbor);
-            if denom > 0
-                f0 = (k0 - 1 + r * spec(k_neighbor) / denom) / N;
-            else
+                % Exact bin center (including even-N Nyquist bin -> f0 = 0.5)
                 f0 = (k0 - 1) / N;
             end
-        elseif k0 == nspec && k0 > 2 && spec(k0 - 1) > 1e-12 * spec(k0)
-            % Top bin (Nyquist for even N) with left-neighbor leakage:
-            % interpolate left so near-Nyquist tones do not lock onto exact 0.5
-            f0 = (k0 - 1 - spec(k0 - 1) / (spec(k0) + spec(k0 - 1))) / N;
-        else
-            % Exact bin center (including pure Nyquist cos(pi*n))
-            f0 = (k0 - 1) / N;
+            f0 = min(max(f0, 0), 0.5);
         end
-        f0 = min(max(f0, 0), 0.5);
     end
 
-    % Initial rank-safe linear least squares fit (handles interior, DC, and Nyquist)
+    % Initial rank-safe linear least squares fit on centered signal
     time = (0:N-1)';
-    [A0, B0, dc0, fit0] = solveThreeParam(sig, time, f0);
-    initial_sse = sum((sig - fit0).^2);
-    sig_energy = sum(sig.^2);
+    [A0, B0, dc0, fit0] = solveThreeParam(sig_c, time, f0, edge_tol);
+    initial_sse = sum((sig_c - fit0).^2);
+    ac_energy = sum(sig_c.^2);
 
     freq = f0;
     A = A0;
@@ -160,23 +175,26 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
     dc = dc0;
     fitout = fit0;
 
-    min_freq = 1e-10;
-    max_freq = 0.5 - 1e-10;
-
     % Iterative frequency refinement (only if fsearch is enabled)
     if(fsearch)
         run_iter = true;
-        if f0 <= min_freq
-            % Pure DC: already exact
+        if ac_energy == 0 || N < 2
             run_iter = false;
+        elseif f0 <= min_freq
+            if initial_sse <= 1e-18 * ac_energy
+                run_iter = false;
+            else
+                freq = 0.25 / max(N, 2);
+                [A, B, dc, ~] = solveThreeParam(sig_c, time, freq, edge_tol);
+            end
         elseif f0 >= max_freq
-            if sig_energy == 0 || initial_sse <= 1e-18 * sig_energy
+            if initial_sse <= 1e-18 * ac_energy
                 % Exact Nyquist fit already achieved; sin(pi*t) == 0 makes 4-param Jacobian singular
                 run_iter = false;
             else
                 % Nudge slightly below Nyquist so Gauss-Newton can explore nearby tones
                 freq = 0.5 - 0.25 / max(N, 2);
-                [A, B, dc, ~] = solveThreeParam(sig, time, freq);
+                [A, B, dc, ~] = solveThreeParam(sig_c, time, freq, edge_tol);
             end
         end
 
@@ -185,14 +203,16 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
             left_valid_range = false;
             hit_upper_edge = false;
             relerr = inf;
+            last_iter = 0;
 
             for ii = 1:niter
+                last_iter = ii;
                 theta = 2*pi*freq*time;
 
                 % Construct least squares matrix with frequency gradient column
                 % The 4th column is the partial derivative of the signal w.r.t. frequency
                 M = [cos(theta), sin(theta), ones([N,1]), (-A*2*pi*time.*sin(theta)+B*2*pi*time.*cos(theta))/N];
-                x = M \ sig;
+                x = M \ sig_c;
                 A = x(1);
                 B = x(2);
                 dc = x(3);
@@ -204,8 +224,8 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
                     break;
                 end
 
-                % Relative error in frequency update (M(:,4) is already scaled by 1/N)
-                relerr = rms(x(4)*M(:,4)) / mag_iter;
+                % Relative error in frequency update (toolbox-free RMS)
+                relerr = sqrt(mean((x(4)*M(:,4)).^2)) / mag_iter;
 
                 if verbose
                     fprintf('Freq iterating (%d): freq = %g, delta_f = %g, rel_err = %g\n', ii, freq, delta_f, relerr);
@@ -228,9 +248,9 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
 
             if ~left_valid_range
                 % Re-solve 3-parameter linear fit at final refined frequency
-                [A, B, dc, fitout] = solveThreeParam(sig, time, freq);
-                refined_sse = sum((sig - fitout).^2);
-                if refined_sse > initial_sse + 1e-18 * sig_energy
+                [A, B, dc, fitout] = solveThreeParam(sig_c, time, freq, edge_tol);
+                refined_sse = sum((sig_c - fitout).^2);
+                if refined_sse > initial_sse + 1e-18 * ac_energy
                     freq = f0;
                     A = A0;
                     B = B0;
@@ -248,15 +268,20 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
                 best_sse = initial_sse;
 
                 if hit_upper_edge
-                    [An, Bn, dcn, fitn] = solveThreeParam(sig, time, 0.5);
-                    nyq_sse = sum((sig - fitn).^2);
+                    [An, Bn, dcn, fitn] = solveThreeParam(sig_c, time, 0.5, edge_tol);
+                    nyq_sse = sum((sig_c - fitn).^2);
                     if nyq_sse <= best_sse
                         best_freq = 0.5;
                         best_A = An;
                         best_B = Bn;
                         best_dc = dcn;
                         best_fit = fitn;
-                        converged = true;
+                        best_sse = nyq_sse;
+                        % Treat upper-edge Nyquist snap as converged only when the
+                        % Nyquist tone actually explains the majority of AC energy.
+                        if nyq_sse < 0.5 * ac_energy
+                            converged = true;
+                        end
                     end
                 end
 
@@ -267,17 +292,21 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
                 fitout = best_fit;
             end
 
-            % Warn if not converged
-            if ~converged && relerr >= tol
+            % Warn whenever frequency refinement did not converge
+            if ~converged
                 warning('sinfit:noConvergence', ...
-                    'Failed to converge in %d iterations. Relative error = %.2e', niter, relerr);
+                    'Failed to converge in %d iterations. Relative error = %.2e', last_iter, relerr);
             end
         end
     end
 
+    % Restore signal mean to DC offset and fitted waveform
+    dc = dc + sig_mean;
+    fitout = fitout + sig_mean;
+
     % Convert to magnitude-phase form
     mag = hypot(A, B);
-    if abs(freq - 0.5) <= 1e-12
+    if abs(freq - 0.5) <= edge_tol
         % Real Nyquist sampling identifies only signed alternating amplitude A*(-1)^t
         if A < 0
             phi = pi;
@@ -289,17 +318,17 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
     end
 end
 
-function [A, B, dc, fit] = solveThreeParam(sig, time, f)
+function [A, B, dc, fit] = solveThreeParam(sig, time, f, edge_tol)
 %SOLVETHREEPARAM Rank-safe 3-parameter fit at fixed normalized frequency f in [0, 0.5].
     N = length(sig);
     theta = 2 * pi * f * time;
-    if f <= 1e-12
+    if f <= edge_tol
         % Pure DC: cos(0) is collinear with ones and sin(0) == 0
         A = 0;
         B = 0;
         dc = mean(sig);
         fit = dc * ones(N, 1);
-    elseif abs(f - 0.5) <= 1e-12
+    elseif abs(f - 0.5) <= edge_tol
         % Exact Nyquist: sin(pi*t) == 0 identically; solve reduced 2-column system
         cvec = cos(theta);
         x = [cvec, ones(N, 1)] \ sig;
