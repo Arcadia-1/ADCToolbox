@@ -1089,10 +1089,10 @@ load('sar_bits.mat');  % Contains 'bits' matrix
 bitchk(bits, weight);
 
 % 3. Calculate theoretical CDAC weights for comparison
-% Assume 12-bit with 6+6 split capacitor array
+% Assume 12-bit with 6+6 split capacitor array (single bridge cap at cb(7))
 cd = [32 16 8 4 2 1,  32 16 8 4 2 1];
-cb = [0 0 0 0 0 32,  0 0 0 0 0 0];
-cp = zeros(1, 12);
+cb = [0 0 0 0 0 0,    64/63 0 0 0 0 0];
+cp = [0 0 0 0 0 0,    0 0 0 0 0 1];
 [weight_ideal, ctot] = cdacwgt(cd, cb, cp);
 
 % 4. Compare calibrated vs. ideal weights

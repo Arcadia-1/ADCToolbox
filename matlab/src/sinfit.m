@@ -110,7 +110,12 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
     % Center signal before FFT and least-squares solves so large DC offsets
     % do not cause floating-point cancellation against small AC components.
     sig_mean = mean(sig);
-    sig_c = sig - sig_mean;
+    if max(sig) == min(sig)
+        % Avoid 1-ULP roundoff residuals on non-dyadic constants (e.g. 0.1*ones(100,1))
+        sig_c = zeros(N, 1);
+    else
+        sig_c = sig - sig_mean;
+    end
 
     % Shared edge threshold separating DC / Nyquist from interior frequencies
     edge_tol = 1e-10;
@@ -232,9 +237,9 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
                 end
 
                 next_freq = freq + delta_f;
-                if next_freq <= min_freq || next_freq >= max_freq
+                if ~isfinite(next_freq) || next_freq <= min_freq || next_freq >= max_freq
                     left_valid_range = true;
-                    hit_upper_edge = (next_freq >= max_freq);
+                    hit_upper_edge = isfinite(next_freq) && (next_freq >= max_freq);
                     break;
                 end
                 freq = next_freq;
@@ -250,7 +255,7 @@ function [fitout,freq,mag,dc,phi] = sinfit(sig,varargin)
                 % Re-solve 3-parameter linear fit at final refined frequency
                 [A, B, dc, fitout] = solveThreeParam(sig_c, time, freq, edge_tol);
                 refined_sse = sum((sig_c - fitout).^2);
-                if refined_sse > initial_sse + 1e-18 * ac_energy
+                if ~isfinite(refined_sse) || refined_sse > initial_sse + 1e-18 * ac_energy
                     freq = f0;
                     A = A0;
                     B = B0;

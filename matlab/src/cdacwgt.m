@@ -61,7 +61,9 @@ function [weight, ctot] = cdacwgt(cd, cb, cp)
 %   Notes:
 %     - Input bits must be ordered from MSB to LSB
 %     - Bridge capacitor cb(i) sits on the MSB side of bit i (between bit i
-%       and bit i-1); cb(i) = 0 means bit i is in the same segment as bit i-1
+%       and bit i-1 for i > 1; cb(1) is normally 0, or a series cap on the MSB
+%       output node that reduces ctot without changing relative weights)
+%     - cb(i) = 0 means bit i is in the same segment as bit i-1
 %     - Bridge capacitor cb(i) > 0 creates capacitive divider between segments
 %     - Output capacitance ctot is useful for analyzing noise and loading effects
 %

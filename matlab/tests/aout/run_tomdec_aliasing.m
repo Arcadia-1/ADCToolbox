@@ -70,10 +70,21 @@ assert(max(abs(har_g - sh)) < 1e-12);
 assert(max(abs(oth_g)) < 1e-12);
 
 % Passing freq = 0 must auto-detect frequency on sinusoidal input (used by adcpanel.m)
-[sine_auto, ~, har_auto, oth_auto, f_auto] = tomdec(s1 + sh, 0, 5, false);
-assert(abs(f_auto - f_gen) < 1e-9, 'freq=0 sentinel failed to auto-detect tone.');
-assert(max(abs(sine_auto - s1)) < 1e-9);
-assert(max(abs(har_auto - sh)) < 1e-9);
-assert(max(abs(oth_auto)) < 1e-9);
+[sine_pure, err_pure, har_pure, oth_pure, f_pure] = tomdec(s1, 0, 5, false);
+assert(abs(f_pure - f_gen) < 1e-12, 'freq=0 sentinel failed on pure sine.');
+assert(max(abs(sine_pure - s1)) < 1e-12);
+assert(max(abs(har_pure)) < 1e-12);
+assert(max(abs(oth_pure)) < 1e-12);
+assert(max(abs(s1 - (sine_pure + err_pure))) < 1e-12);
+
+% With strong harmonics present (-33 dBc H2, -39 dBc H3), single-tone sinfit
+% frequency shifts slightly (~1.7e-8), while decomposition identities remain exact.
+[sine_auto, err_auto, har_auto, oth_auto, f_auto] = tomdec(s1 + sh, 0, 5, false);
+assert(max(abs((s1 + sh) - (sine_auto + err_auto))) < 1e-12);
+assert(max(abs(err_auto - (har_auto + oth_auto))) < 1e-12);
+assert(abs(f_auto - f_gen) < 1e-6, 'freq=0 sentinel failed to auto-detect tone.');
+assert(max(abs(sine_auto - s1)) < 1e-3);
+assert(max(abs(har_auto - sh)) < 1e-3);
+assert(max(abs(oth_auto)) < 1e-3);
 
 clear cleanupWarn;

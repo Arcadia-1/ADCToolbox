@@ -39,13 +39,20 @@ for seed = 1:20
     assert(sqrt(mean((fitout_nyq - sig_noisy).^2)) < 2e-3);
 end
 
-%% 3. Pure DC constant input (power-of-two and non-power-of-two N) without NaN
+%% 3. Pure DC constant input (dyadic & non-dyadic, auto & explicit f0) without NaN
 for N_dc = [16, 17, 100]
-    sig_dc = 1.25 * ones(N_dc, 1);
-    [fitout_dc, freq_dc, mag_dc, dc_dc, phi_dc] = sinfit(sig_dc);
-    assert(freq_dc == 0 && mag_dc == 0 && abs(dc_dc - 1.25) < 1e-12 && isfinite(phi_dc));
-    assert(max(abs(fitout_dc - sig_dc)) < 1e-12);
+    for dc_val = [1.25, 0.1]
+        sig_dc = dc_val * ones(N_dc, 1);
+        [fitout_dc, freq_dc, mag_dc, dc_dc, phi_dc] = sinfit(sig_dc);
+        assert(freq_dc == 0 && mag_dc == 0 && abs(dc_dc - dc_val) < 1e-12 && isfinite(phi_dc));
+        assert(max(abs(fitout_dc - sig_dc)) < 1e-12);
+    end
 end
+% Non-dyadic constant with explicit f0 > 0 and fsearch = 1 must skip Gauss-Newton cleanly
+sig_const_nd = 0.1 * ones(100, 1);
+[fitout_nd, freq_nd, mag_nd, dc_nd, phi_nd] = sinfit(sig_const_nd, 0.25, 1e-12, 0.5, 1);
+assert(abs(freq_nd - 0.25) < 1e-12 && mag_nd == 0 && abs(dc_nd - 0.1) < 1e-12 && isfinite(phi_nd));
+assert(max(abs(fitout_nd - sig_const_nd)) < 1e-12);
 
 %% 4. Near-Nyquist non-coherent tone (including huge DC offset) must converge accurately
 N3 = 1024;
