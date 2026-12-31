@@ -11,20 +11,22 @@ and `exp_cal11_combined_foreground.py`.
 
 ## Run
 
-From the copied examples directory, the standalone SAR comparison is:
+From the copied examples directory, the standalone SAR comparison runs with
+fast single-seed defaults (or `--full` for the full 3-seed 64-record study):
 
 ```bash
-python 12_foreground/exp_cal10_foreground_bitweights.py --output output/bitweight_spectral
+python 12_foreground/exp_cal10_foreground_bitweights.py
+python 12_foreground/exp_cal10_foreground_bitweights.py --full --output output/bitweight_spectral
 ```
 
 To also compare the previously saved smooth-front-end models:
 
 ```bash
-python 12_foreground/exp_cal10_foreground_bitweights.py --smooth-baseline output/foreground_acceptance --smooth-mixed output/excitation_mlp --output output/bitweight_spectral_all
+python 12_foreground/exp_cal10_foreground_bitweights.py --full --smooth-baseline output/foreground_acceptance --smooth-mixed output/excitation_mlp --output output/bitweight_spectral_all
 ```
 
 The smooth mixed run must include `--retrain-mlp`; see `FOREGROUND_WORKFLOWS.md`.
-Nonempty output directories are rejected. Capture manifests, saved models,
+Explicit nonempty `--output` directories are rejected. Capture manifests, saved models,
 diagnostics, per-condition metrics, summaries, example spectra, source snapshots
 and input hashes are saved. Test evaluation reloads the frozen JSON models.
 
@@ -100,8 +102,9 @@ Repeated-weight redundancy supplies correction margin in this specific model.
 The same deterministic 1% error is used for all seeds; seed variation is stimulus,
 noise and training initialization, not a chip-mismatch Monte Carlo.
 
-Default SAR budgets: 64 training and eight validation records, 8192 samples each,
-stride eight, giving 65,536 training and 8192 validation rows. Half the records
+Full (`--full`) SAR budgets: 64 training and eight validation records, 8192 samples each,
+stride eight, giving 65,536 training and 8192 validation rows (fast zero-arg
+defaults use 8/2 records, 2048 samples, 100 iterations, seed 11). Half the records
 are single tones, half two tones. Training/validation/test tone bins are disjoint.
 Peak budgets span 0.05–0.90, frequency approximately 0.02–0.45 fs. MLP L2=1e-6,
 16 hidden units, maximum 1000 L-BFGS-B iterations; independent reference validation
@@ -114,7 +117,7 @@ the iteration limit with convergence. The saved smooth MLP retains its original
 Each case tests 15 coherent single tones: amplitude 0.1/0.5/0.85 at approximately
 0.031/0.113/0.239/0.371/0.467 fs. The last frequency is outside the training range.
 Two- and three-tone tests are reported separately. All test records have 8192
-usable samples at defaults, after warmup and history alignment; no test refitting.
+usable samples under `--full`, after warmup and history alignment; no test refitting.
 
 For a single tone, remove DC, use a rectangular window, and calculate:
 

@@ -1,7 +1,9 @@
 """Shared three-PN architecture experiments; see DITHER_GUIDE.md.
 
-Fresh output directories only. Calibration receives observations; truth-based
-metrics, polynomial oracles and rank checks are explicitly evaluation-only.
+Run directly with no arguments for a fast single-seed sweep into
+output/pn_architectures/ (refreshed when --output is omitted). Pass --full for
+the full 3-seed sweep; explicit --output directories must be empty. Calibration
+receives observations only; truth-based metrics are evaluation-only.
 """
 from __future__ import annotations
 import os
@@ -14,6 +16,7 @@ from adctoolbox.calibration import _dither_hdc
 from itertools import product
 from pathlib import Path
 import platform
+import shutil
 import time
 import numpy as np
 import scipy
@@ -274,22 +277,39 @@ def figures(sar,ti,ds,path):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--seeds',type=int,nargs='+',default=[707,808,909])
-    parser.add_argument('--quick',action='store_true')
+    parser.add_argument('--output',type=Path,default=None)
+    parser.add_argument('--seeds',type=int,nargs='+',default=None)
+    parser.add_argument('--quick',action='store_true',
+                        help='Run fast single-seed architecture sweep (default unless --full is set)')
+    parser.add_argument('--full',action='store_true',
+                        help='Run full multi-seed research sweep')
     args=parser.parse_args(argv)
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('Output directory is not empty')
+    if args.full and args.quick:
+        parser.error('Cannot combine --quick and --full')
+    use_quick = not args.full
+    if args.seeds is None:
+        args.seeds = [707,808,909] if args.full else [707]
+    if args.output is None:
+        args.output=Path(__file__).parent/'output'/'pn_architectures'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Output directory is not empty')
     args.output.mkdir(parents=True,exist_ok=True)
     sources=['pn_architectures.py','exp_cal09_pn_architectures.py','hdc_fixed.py',
              'dither_mechanisms.py','exp_cal06_joint_dither.py']
     here=Path(__file__).parent
     source_paths = {name: here/name for name in sources}
     source_paths['_dither_hdc.py'] = Path(_dither_hdc.__file__)
-    sizes=dict(sar=2**14 if args.quick else 2**19,ti=2**16 if args.quick else 2**22,
-               ds=2**15 if args.quick else 2**18)
+    sizes=dict(sar=2**14 if use_quick else 2**19,ti=2**16 if use_quick else 2**22,
+               ds=2**15 if use_quick else 2**18)
     write_json(args.output/'configuration.json',dict(
-        seeds=args.seeds,quick=args.quick,samples=sizes,
+        seeds=args.seeds,quick=use_quick,samples=sizes,
         sources={p:hashlib.sha256(path.read_bytes()).hexdigest()
                  for p, path in source_paths.items()},
         python=platform.python_version(),numpy=np.__version__,scipy=scipy.__version__,

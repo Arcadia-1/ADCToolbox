@@ -1,7 +1,9 @@
 """Three-PN HDC hardware arithmetic experiment; see HDC_FIXED.md.
 
-Run with optional numba for full-length experiments. Output directories are
-immutable. Oracle paths are evaluation-only and never feed any estimator.
+Run directly with no arguments for a fast 2^20-sample sweep into
+output/hdc_fixed/ (refreshed when --output is omitted). Pass --full (ideally
+with numba installed) for the full 2^27-sample 3-seed sweep; explicit --output
+directories are immutable. Oracle paths are evaluation-only.
 """
 from __future__ import annotations
 import os
@@ -13,6 +15,7 @@ import hashlib
 from adctoolbox.calibration import _dither_hdc
 from pathlib import Path
 import platform
+import shutil
 import time
 import numpy as np
 import scipy
@@ -64,6 +67,7 @@ def run_case(output, seed, kind, total_log2, window_log2, formats=False,
     diag = dict(minimum_headroom=1., overloads=0, maximum_probe_peak=0.,
                 maximum_internal_peak=0., minimum_slope=1.)
     t0 = time.monotonic()
+    eval_step = max(1, min(16, blocks // 16))
     for block in range(blocks):
         truth = device if device is not None else (
             FINAL if scenario == 'constant' or block >= blocks//2 else INITIAL)
@@ -73,7 +77,7 @@ def run_case(output, seed, kind, total_log2, window_log2, formats=False,
         diag['maximum_probe_peak'] = max(diag['maximum_probe_peak'], d['probe_peak'])
         diag['maximum_internal_peak'] = max(diag['maximum_internal_peak'], d['internal_peak'])
         diag['minimum_slope'] = min(diag['minimum_slope'], d['minimum_slope'])
-        evaluate = block % 16 == 15 or block == blocks-1
+        evaluate = block % eval_step == eval_step-1 or block == blocks-1
         row = dict(block=block, sample=(block+1)*size, time_ms=(block+1)*size/FS*1000,
                    **{'true_'+k:v for k,v in asdict(truth).items()})
         for name, tracker in trackers.items():
@@ -150,18 +154,29 @@ def plot(rows, output):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--total-log2', type=int, default=27)
-    parser.add_argument('--window-log2', type=int, default=24)
-    parser.add_argument('--seeds', type=int, nargs='+', default=[101,202,303])
+    parser.add_argument('--output', type=Path, default=None)
+    parser.add_argument('--full', action='store_true',
+                        help='Run full 2^27-sample multi-seed sweep instead of the fast default')
+    parser.add_argument('--total-log2', type=int, default=None)
+    parser.add_argument('--window-log2', type=int, default=None)
+    parser.add_argument('--seeds', type=int, nargs='+', default=None)
     parser.add_argument('--kinds', nargs='+', choices=['sine','multitone'],
-                        default=['sine','multitone'])
+                        default=None)
     parser.add_argument('--scenario', choices=['step','constant'], default='step')
     parser.add_argument('--dither-peak', type=float, default=.2)
     parser.add_argument('--input-peak', type=float, default=.8)
     parser.add_argument('--backend-bits', type=int, default=13)
     parser.add_argument('--noise-rms', type=float, default=.0002)
     args = parser.parse_args(argv)
+    if args.total_log2 is None:
+        base_total = 27 if args.full else 20
+        args.total_log2 = max(base_total, (args.window_log2 + 2) if args.window_log2 is not None else base_total)
+    if args.window_log2 is None:
+        args.window_log2 = min(24 if args.full else 16, args.total_log2 - 2)
+    if args.seeds is None:
+        args.seeds = [101,202,303] if args.full else [101]
+    if args.kinds is None:
+        args.kinds = ['sine','multitone'] if args.full else ['sine']
     if not 20 <= args.total_log2 <= 30 or not 16 <= args.window_log2 <= args.total_log2-2:
         parser.error('Require 20 <= total-log2 <= 30 and 16 <= window-log2 <= total-log2-2')
     if not np.isfinite(args.input_peak) or not 0 < args.input_peak < 1:
@@ -173,15 +188,25 @@ def main(argv=None):
         Tracker(fraction=16, bits=20, dither_peak=args.dither_peak)
     except ValueError as error:
         parser.error(str(error))
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('Output directory is not empty; choose a new directory')
+    if args.output is None:
+        args.output = Path(__file__).parent/'output'/'hdc_fixed'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Output directory is not empty; choose a new directory')
     args.output.mkdir(parents=True, exist_ok=True)
     here = Path(__file__).parent
     sources = ['hdc_fixed.py','exp_cal08_hdc_fixed.py','exp_cal06_joint_dither.py',
                'dither_mechanisms.py']
     source_paths = {name: here/name for name in sources}
     source_paths['_dither_hdc.py'] = Path(_dither_hdc.__file__)
-    write_json(args.output/'config.json', dict(arguments={**vars(args),'output':str(args.output)},
+    write_json(args.output/'config.json', dict(
+        arguments={**{k: v for k, v in vars(args).items() if k != 'full'}, 'output': str(args.output)},
         sources={name:hashlib.sha256(path.read_bytes()).hexdigest()
                  for name, path in source_paths.items()},
         python=platform.python_version(), numpy=np.__version__, scipy=scipy.__version__,

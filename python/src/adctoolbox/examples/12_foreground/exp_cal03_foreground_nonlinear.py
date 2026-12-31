@@ -1,7 +1,9 @@
 """Frozen polynomial / MLP calibration with independent reference and test data.
 
-Default: two plants x three seeds; 32 training and 8 validation records, each
-8192 points. A fixed stride of 16 gives 16384 training / 4096 validation rows.
+Run directly with no arguments for a fast single-seed sweep (two plants, 16
+training / 4 validation records, 4096 points) into output/foreground_nonlinear/
+(refreshed when --output is omitted). Pass --full for the 3-seed 32-record
+8192-point sweep, or --output DIR for an immutable archival run.
 Validation selects MLP iterates only. All test records are held out in full.
 """
 import os
@@ -13,6 +15,7 @@ import csv
 import hashlib
 import inspect
 import json
+import shutil
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -156,22 +159,43 @@ def summarize(rows):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path(__file__).parent/'output'/'foreground_nonlinear')
-    parser.add_argument('--size', type=int, default=8192)
-    parser.add_argument('--records', type=int, default=32)
-    parser.add_argument('--validation-records', type=int, default=8)
+    parser.add_argument('--output', type=Path, default=None)
+    parser.add_argument('--full', action='store_true',
+                        help='Run full multi-seed research sweep instead of the fast default')
+    parser.add_argument('--size', type=int, default=None)
+    parser.add_argument('--records', type=int, default=None)
+    parser.add_argument('--validation-records', type=int, default=None)
     parser.add_argument('--stride', type=int, default=16)
-    parser.add_argument('--iterations', type=int, default=200)
+    parser.add_argument('--iterations', type=int, default=None)
     parser.add_argument('--hidden-units', type=int, default=16)
-    parser.add_argument('--seeds', nargs='+', type=int, default=[11, 22, 33])
+    parser.add_argument('--seeds', nargs='+', type=int, default=None)
     parser.add_argument('--plants', nargs='+', choices=['static', 'memory'], default=['static', 'memory'])
     args = parser.parse_args(argv)
+    if args.size is None:
+        args.size = 8192 if args.full else 4096
+    if args.records is None:
+        args.records = 32 if args.full else 16
+    if args.validation_records is None:
+        args.validation_records = 8 if args.full else 4
+    if args.iterations is None:
+        args.iterations = 200 if args.full else 100
+    if args.seeds is None:
+        args.seeds = [11, 22, 33] if args.full else [11]
     if args.size < 1024 or args.size % 2 or min(args.records, args.validation_records, args.stride, args.iterations, args.hidden_units) < 1 or args.stride > args.size:
         parser.error('Use even size >=1024, positive counts, and stride <= size')
     if len(set(args.seeds)) != len(args.seeds) or len(set(args.plants)) != len(args.plants):
         parser.error('Seeds and plants must not repeat')
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('Choose a new or empty output directory')
+    if args.output is None:
+        args.output = Path(__file__).parent/'output'/'foreground_nonlinear'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Choose a new or empty output directory')
     args.output.mkdir(parents=True, exist_ok=True)
     source = [Path(__file__), Path(fb.__file__), Path(inspect.getfile(fb.ADC_Signal_Generator)),
               Path(inspect.getfile(fit_calibration_mlp)), Path(inspect.getfile(metrics))]
@@ -179,7 +203,8 @@ def main(argv=None):
     snapshots.mkdir()
     for path in source:
         (snapshots/path.name).write_bytes(path.read_bytes())
-    write_json(args.output/'configuration.json', {**vars(args), 'output': str(args.output.resolve()),
+    write_json(args.output/'configuration.json', {**{k: v for k, v in vars(args).items() if k != 'full'},
+               'output': str(args.output.resolve()),
                'history': 3, 'plant_model': fb.MODEL_ID,
                'source_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in source},
                'selection': 'MLP iterate selected by independent monitor-reference validation MSE; test data unused',

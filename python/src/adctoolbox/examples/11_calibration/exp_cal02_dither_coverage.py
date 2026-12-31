@@ -1,9 +1,10 @@
 """Dither mechanisms: randomization, gain, memory, capacitor and nonlinearity.
 
-Run this file directly; outputs are written to a new directory. Defaults run
-48 continuous experiments (4 mechanisms x 2 waveforms x 2 scenarios x 3 seeds),
-18 subtractive-dither sweeps and identifiability diagnostics. No ideal input
-labels enter background identification. See DITHER_COVERAGE.md.
+Run this file directly with no arguments for a fast single-seed sweep into
+output/dither_coverage/ (refreshed when --output is omitted). Pass --full for
+all 48 continuous experiments (4 mechanisms x 2 waveforms x 2 scenarios x 3
+seeds) and --output DIR for an immutable archival run. No ideal input labels
+enter background identification. See DITHER_COVERAGE.md.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import argparse
 import csv
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 import matplotlib
@@ -270,18 +272,27 @@ def plot_results(traces, linearization, output):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path,
-                        default=Path(__file__).parent/'output'/'dither_coverage')
-    parser.add_argument('--blocks', type=int, default=256)
-    parser.add_argument('--block-size', type=int, default=32768)
-    parser.add_argument('--foreground-blocks', type=int, default=16)
-    parser.add_argument('--seeds', nargs='+', type=int, default=[11, 22, 33])
+    parser.add_argument('--output', type=Path, default=None)
+    parser.add_argument('--full', action='store_true',
+                        help='Run full multi-seed research sweep instead of the fast default')
+    parser.add_argument('--blocks', type=int, default=None)
+    parser.add_argument('--block-size', type=int, default=None)
+    parser.add_argument('--foreground-blocks', type=int, default=None)
+    parser.add_argument('--seeds', nargs='+', type=int, default=None)
     parser.add_argument('--mechanisms', nargs='+', choices=list(INITIAL), default=list(INITIAL))
     parser.add_argument('--waveforms', nargs='+', choices=['sine', 'multitone'],
                         default=['sine', 'multitone'])
     parser.add_argument('--scenarios', nargs='+', choices=['constant', 'step'],
                         default=['constant', 'step'])
     args = parser.parse_args(argv)
+    if args.blocks is None:
+        args.blocks = 256 if args.full else 16
+    if args.block_size is None:
+        args.block_size = 32768 if args.full else 2048
+    if args.foreground_blocks is None:
+        args.foreground_blocks = 16 if args.full else 2
+    if args.seeds is None:
+        args.seeds = [11, 22, 33] if args.full else [11]
     if (args.blocks < 16 or args.blocks % 4 or args.block_size < 1024 or args.block_size % 2
             or args.foreground_blocks < 1):
         parser.error(
@@ -289,13 +300,23 @@ def main(argv=None):
     for values in (args.seeds, args.mechanisms, args.waveforms, args.scenarios):
         if len(values) != len(set(values)):
             parser.error('Duplicate case selections are not allowed')
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('Choose a new or empty output directory')
+    if args.output is None:
+        args.output = Path(__file__).parent/'output'/'dither_coverage'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Choose a new or empty output directory')
     args.output.mkdir(parents=True, exist_ok=True)
     source = [Path(__file__), Path(dm.__file__),
               Path(__file__).with_name('exp_cal01_dither_background.py'),
               Path(__file__).with_name('pipeline_dither_model.py')]
-    config = {**vars(args), 'output': str(args.output.resolve()), 'fs_hz': FS,
+    config = {**{k: v for k, v in vars(args).items() if k != 'full'},
+              'output': str(args.output.resolve()), 'fs_hz': FS,
               'initial_parameters': INITIAL, 'final_parameters': FINAL,
               'normal_samples_per_case': args.blocks*args.block_size,
               'foreground_samples_per_case': args.foreground_blocks*args.block_size,

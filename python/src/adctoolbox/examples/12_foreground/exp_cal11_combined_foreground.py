@@ -1,9 +1,11 @@
 """Combined foreground correction: smooth front-end distortion + SAR mismatch.
 
-Reuse ADC_Signal_Generator.apply_static_nonlinearity and public SAR conversion.
-A separate sine injected at the SAR input identifies bit weights; frozen weights
-precede a learned scalar polynomial/MLP inverse. Test captures always contain
-BOTH errors. No fitting routine receives clean input or actual analog weights.
+Run directly with no arguments for a fast single-seed sweep into
+output/combined_foreground/ (refreshed when --output is omitted). Pass --full
+for the full 3-seed 64-record sweep, or --output DIR for an immutable archival
+run. A separate sine injected at the SAR input identifies bit weights; frozen
+weights precede a learned scalar polynomial/MLP inverse. Test captures always
+contain BOTH errors; no fitting routine receives clean input or actual weights.
 """
 import os
 for _name in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
@@ -14,6 +16,7 @@ import hashlib
 import inspect
 import json
 from pathlib import Path
+import shutil
 import time
 
 import matplotlib
@@ -219,21 +222,42 @@ def run_case(args, architecture, seed):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--records', type=int, default=64)
-    parser.add_argument('--validation-records', type=int, default=8)
-    parser.add_argument('--size', type=int, default=8192)
+    parser.add_argument('--output', type=Path, default=None)
+    parser.add_argument('--full', action='store_true',
+                        help='Run full multi-seed research sweep instead of the fast default')
+    parser.add_argument('--records', type=int, default=None)
+    parser.add_argument('--validation-records', type=int, default=None)
+    parser.add_argument('--size', type=int, default=None)
     parser.add_argument('--stride', type=int, default=8)
-    parser.add_argument('--iterations', type=int, default=1000)
-    parser.add_argument('--seeds', nargs='+', type=int, default=[11, 22, 33])
+    parser.add_argument('--iterations', type=int, default=None)
+    parser.add_argument('--seeds', nargs='+', type=int, default=None)
     parser.add_argument('--architectures', nargs='+', choices=['binary', 'redundant'], default=['binary', 'redundant'])
     args = parser.parse_args(argv)
+    if args.records is None:
+        args.records = 64 if args.full else 8
+    if args.validation_records is None:
+        args.validation_records = 8 if args.full else 2
+    if args.size is None:
+        args.size = 8192 if args.full else 2048
+    if args.iterations is None:
+        args.iterations = 1000 if args.full else 100
+    if args.seeds is None:
+        args.seeds = [11, 22, 33] if args.full else [11]
     if args.size < 1024 or args.size % 2 or min(args.records, args.validation_records, args.stride, args.iterations) < 1 or args.stride > args.size:
         parser.error('invalid size, count or optimizer budget')
     if len(set(args.seeds)) != len(args.seeds) or len(set(args.architectures)) != len(args.architectures):
         parser.error('seeds and architectures must not repeat')
-    if args.output.exists() and any(args.output.iterdir()):
-        parser.error('choose a new or empty output directory')
+    if args.output is None:
+        args.output = Path(__file__).parent/'output'/'combined_foreground'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('choose a new or empty output directory')
     args.output.mkdir(parents=True, exist_ok=True)
     package = Path(inspect.getfile(fit_calibration_mlp)).parent.parent
     sources = list((package/'calibration').glob('*.py'))+list((package/'spectrum').glob('*.py'))
@@ -242,7 +266,8 @@ def main(argv=None):
                 Path(inspect.getfile(ADC_Signal_Generator))]
     hashes = prior.snapshot_sources(sources, package=package, example_dir=Path(__file__).parent,
                                     output=args.output)
-    config = {**vars(args), 'output': str(args.output.resolve()), 'status': 'running',
+    config = {**{k: v for k, v in vars(args).items() if k != 'full'},
+        'output': str(args.output.resolve()), 'status': 'running',
         'source_sha256': hashes, 'history': 0, 'hidden_units': 16, 'degree': 5,
         'ridge': 1e-10, 'mlp_l2': 1e-6, 'bit_stage_extra_samples': args.size,
         'training_rows_per_case': args.records*len(range(0, args.size, args.stride)),

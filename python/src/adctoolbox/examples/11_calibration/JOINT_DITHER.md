@@ -9,11 +9,14 @@ model, not a public API or a reproduction of a published ADC circuit.
 Run from a copied example tree (NumPy, SciPy and Matplotlib are required):
 
 ```bash
-python 11_calibration/exp_cal06_joint_dither.py --output output/joint_dither
+python 11_calibration/exp_cal06_joint_dither.py
+python 11_calibration/exp_cal06_joint_dither.py --full --output output/joint_dither_full
 ```
 
-The default is 12 runs: two waveforms, constant/step parameters, three seeds.
-Each has 256 blocks of 32768 samples. No foreground training or truth-based
+Running without arguments executes a fast single-seed sweep (`--blocks 32
+--block-size 4096 --seeds 11`) into `output/joint_dither/`. Pass `--full` for
+the full 12-run study: two waveforms, constant/step parameters, three seeds,
+256 blocks of 32768 samples each. No foreground training or truth-based
 initialization is used. At the nominal time scale of 100 MS/s this is 83.88608 ms;
 all four physical parameters change at 41.94304 ms in step cases. This is an
 artificial tracking stress, not a measured thermal drift rate.
@@ -201,7 +204,7 @@ dependence. The fixed parameter bands above are not relaxed to match results.
 Each run writes trajectory.csv and summary.json. Top-level outputs include
 aggregate.csv, configuration.json, summary.json, diagnostics.json, headroom.csv,
 joint_convergence.png (if sine/step was selected), and joint_headroom.png.
-Nonempty destinations are rejected. Configuration includes actual source hashes,
+Explicit nonempty `--output` destinations are rejected. Configuration includes actual source hashes,
 git HEAD when available, Python/NumPy/SciPy/Matplotlib versions and all main
 parameters; HEAD alone does not identify uncommitted source files.
 

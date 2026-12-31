@@ -8,18 +8,21 @@ background adaptive algorithm.
 
 ## Run and replay
 
-From the copied examples directory:
+From the copied examples directory (fast single-seed default into
+`output/combined_foreground/`, or `--full` for the full 3-seed study):
 
 ```bash
-python 12_foreground/exp_cal11_combined_foreground.py --output output/combined_foreground
-python 12_foreground/audit_combined_foreground.py --directory output/combined_foreground --output output/combined_audit.json
+python 12_foreground/exp_cal11_combined_foreground.py
+python 12_foreground/exp_cal11_combined_foreground.py --full --output output/combined_foreground_full
+python 12_foreground/audit_combined_foreground.py --directory output/combined_foreground_full --output output/combined_audit.json
 ```
 
-Defaults: binary and redundant SAR, seeds 11/22/33, 64 training records, eight
-validation records, 8192 samples per record, fitting stride eight, and at most
-1000 iterations for each MLP. A small functional run can use `--records 8
---validation-records 2 --size 2048 --iterations 3 --seeds 11`. Such a run is not
-an acceptance-performance result. Nonempty output directories are rejected.
+With `--full`: binary and redundant SAR, seeds 11/22/33, 64 training records,
+eight validation records, 8192 samples per record, fitting stride eight, and at
+most 1000 iterations for each MLP. Without `--full`, a fast functional sweep
+(`--records 8 --validation-records 2 --size 2048 --iterations 100 --seeds 11`)
+runs by default; such a run is not an acceptance-performance result. Explicit
+nonempty `--output` directories are rejected.
 
 ## Physical path and reused interfaces
 
@@ -73,7 +76,7 @@ evaluates `x_hat=P5(z)`. The MLP evaluates a frozen affine baseline plus a learn
 residual, exactly as the public fitter specifies. This is **sequential calibration
 and cascaded correction**, not joint gradient optimization of weights and network.
 
-The bit paths require **one extra full record (8192 points at defaults)** and
+The bit paths require **one extra full record (8192 points under `--full`)** and
 access to internal decisions plus a SAR-input calibration injection/bypass path.
 The direct polynomial/MLP paths receive the nominal scalar output only. All
 nonlinear fitters share the same end-to-end records, but this is not an equal
@@ -116,7 +119,7 @@ hidden units, 49 network parameters plus two frozen affine coefficients. This
 differs from the earlier four-input history MLP; do not interpret the comparison
 as an isolated change to training iterations on the previous network.
 
-Training has 65,536 selected rows at defaults; validation has 8192. Peak amplitude
+Training has 65,536 selected rows under `--full`; validation has 8192. Peak amplitude
 budgets span 0.05–0.90 and tone frequencies approximately 0.02–0.45 fs. Half the
 records are single-tone and half two-tone. All feature standardization uses
 training statistics. Polynomial ridge=1e-10; MLP normalized-residual L2=1e-6.

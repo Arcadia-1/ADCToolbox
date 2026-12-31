@@ -2,11 +2,11 @@
 
 Run from a copied examples tree or directly in the repository:
     python 11_calibration/exp_cal01_dither_background.py
-    python 11_calibration/exp_cal01_dither_background.py --blocks 128 --block-size 8192 \
-        --seeds 11 --waveforms sine
+    python 11_calibration/exp_cal01_dither_background.py --full --output output/dither_full
 
-Outputs JSON/CSV and noninteractive figures to output/dither_background by
-default. The default experiment is 3 scenarios x 2 waveforms x 3 seeds.
+By default runs a fast single-seed sweep across all 3 scenarios x 2 waveforms
+and refreshes output/dither_background/. Pass --full for the full 3-seed
+512-block sweep, or --output DIR for an immutable archival run.
 No external ML package or measured data is required. See the adjacent README.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ import csv
 import hashlib
 import inspect
 import json
+import shutil
 from dataclasses import asdict
 from pathlib import Path
 
@@ -236,19 +237,28 @@ def aggregate(results):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,
-                        default=Path(__file__).parent/'output'/'dither_background')
-    parser.add_argument('--blocks',type=int,default=512)
-    parser.add_argument('--block-size',type=int,default=32768)
-    parser.add_argument('--foreground-blocks',type=int,default=32)
+    parser.add_argument('--output',type=Path,default=None)
+    parser.add_argument('--full',action='store_true',
+                        help='Run full multi-seed research sweep instead of the fast default')
+    parser.add_argument('--blocks',type=int,default=None)
+    parser.add_argument('--block-size',type=int,default=None)
+    parser.add_argument('--foreground-blocks',type=int,default=None)
     parser.add_argument('--learning-rate',type=float,default=.08)
     parser.add_argument('--probe-amplitude',type=float,default=.0625)
-    parser.add_argument('--seeds',nargs='+',type=int,default=[11,22,33])
+    parser.add_argument('--seeds',nargs='+',type=int,default=None)
     parser.add_argument('--scenarios',nargs='+',choices=['constant','ramp','step'],
                         default=['constant','ramp','step'])
     parser.add_argument('--waveforms',nargs='+',choices=['sine','multitone'],
                         default=['sine','multitone'])
     args=parser.parse_args(argv)
+    if args.blocks is None:
+        args.blocks=512 if args.full else 128
+    if args.block_size is None:
+        args.block_size=32768 if args.full else 4096
+    if args.foreground_blocks is None:
+        args.foreground_blocks=32 if args.full else 8
+    if args.seeds is None:
+        args.seeds=[11,22,33] if args.full else [11]
     if (args.blocks<64 or args.blocks%4 or args.block_size<1024 or args.block_size%2
             or args.foreground_blocks<1):
         parser.error(
@@ -259,8 +269,20 @@ def main(argv=None):
     config=PipelineConfig(probe_amplitude=args.probe_amplitude)
     # Validate estimator options before writing any output.
     gain_tracker(config, learning_rate=args.learning_rate)
+    if args.output is None:
+        args.output=Path(__file__).parent/'output'/'dither_background'
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error(f'Default output path exists and is not a regular directory: {args.output}')
+        if args.output.exists():
+            shutil.rmtree(args.output)
+    else:
+        if args.output.is_symlink() or (args.output.exists() and not args.output.is_dir()):
+            parser.error('Output path exists and is not a directory')
+        if args.output.exists() and any(args.output.iterdir()):
+            parser.error('Choose a new or empty output directory')
     args.output.mkdir(parents=True,exist_ok=True)
-    configuration={**vars(args),'output':str(args.output.resolve()),'plant':asdict(config),
+    configuration={**{k:v for k,v in vars(args).items() if k!='full'},
+                   'output':str(args.output.resolve()),'plant':asdict(config),
                    'fs_hz':FS,
                    'initial_true_gain':INITIAL_GAIN,'ramp_final_gain':4.12,'step_final_gain':4.08,
                    'foreground_training_samples':args.foreground_blocks*args.block_size,
@@ -273,9 +295,6 @@ def main(argv=None):
                         Path(__file__).with_name('dither_gain.py'),
                         Path(inspect.getfile(DitherGainTracker)))}}
     config_path=args.output/'configuration.json'
-    if config_path.exists() and json.loads(config_path.read_text())!=configuration:
-        parser.error(
-            'Output has another configuration/source version; choose a fresh --output directory')
     write_json(config_path,configuration)
     results=[]
     trajectories={}

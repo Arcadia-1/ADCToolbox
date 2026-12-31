@@ -213,16 +213,19 @@ tracking are not implied by passing these tests.
 
 From the copied `11_calibration/` folder (or
 `python/src/adctoolbox/examples/11_calibration/` in a repository checkout),
-choose a new output directory:
+run directly for a fast single-seed sweep into `output/pn_architectures/`, or
+pass `--full` with a fresh output directory for the full 3-seed study:
 
 ```bash
-python exp_cal09_pn_architectures.py --output runs/pn-architectures
+python exp_cal09_pn_architectures.py
+python exp_cal09_pn_architectures.py --full --output runs/pn-architectures
 ```
 
-Numba is optional acceleration; output directories are never overwritten.
+Numba is optional acceleration; explicit `--output` directories are never
+overwritten (omitting `--output` refreshes `output/pn_architectures/`).
 The runner records arguments, source hashes, environment, PN distribution,
-per-case measurements and figures. Use `--quick` only for command/artifact
-smoke checks, not convergence qualification.
+per-case measurements and figures. Fast default / `--quick` mode is only for
+command/artifact smoke checks, not convergence qualification.
 
 Acceptance checks: no truth leakage into estimators; causal coefficient use;
 stream partition invariance; identical captures for paired method comparisons;

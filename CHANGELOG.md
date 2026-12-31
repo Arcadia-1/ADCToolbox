@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Made all 10 calibration and foreground example scripts (`exp_cal01`–`exp_cal11`
+  under `examples/11_calibration/` and `examples/12_foreground/`) runnable with
+  zero CLI arguments using fast single-seed defaults (refreshing `output/<name>/`
+  when `--output` is omitted, with `exp_cal05` auto-generating its default
+  baseline if absent), while keeping `--full` for full multi-seed research sweeps
+  and strict non-empty-directory immutability whenever `--output` is passed
+  explicitly. All 76 `exp_*.py` examples now run out of the box.
 - Consolidated `vpp_for_target_dbfs` from the single-file `adctoolbox.utils`
   package into `adctoolbox.fundamentals` (and top-level `adctoolbox`).
 - Streamlined root `README.md` and `python/README.md` to eliminate duplicated
@@ -44,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/experiments/2026-11-02-foreground-pr.md`, `dither-validation.md`).
 - Excluded `.DS_Store` and Numba cache files from packaged sdist/wheel trees
   and `adctoolbox-get-examples`.
+- Folded the dated HDC rational-algebra checks (`docs/experiments/check_hdc_*_20261102.py`)
+  directly into `python/tests/unit/test_hdc_model_algebra.py` and removed the
+  standalone dated scripts and stale `*-audit-20261102.json` snapshots.
 
 ## [0.9.4] - 2026-12-31
 

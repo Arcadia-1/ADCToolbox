@@ -17,23 +17,27 @@ estimator; it is not a direct concatenation of the isolated gain-4 helpers.
 
 ## Run and outputs
 
-From a copied example tree:
+From a copied example tree (fast single-seed default into
+`output/dither_coverage/`, or `--full` for the full 3-seed study):
 
 ```bash
-python 11_calibration/exp_cal02_dither_coverage.py --output output/dither_coverage
+python 11_calibration/exp_cal02_dither_coverage.py
+python 11_calibration/exp_cal02_dither_coverage.py --full --output output/dither_coverage_full
 ```
 
-Defaults: 4 mechanisms x 2 waveforms x 2 scenarios x 3 seeds = 48 runs.
+With `--full`: 4 mechanisms x 2 waveforms x 2 scenarios x 3 seeds = 48 runs.
 Each run has 256 x 32768 normal-operation samples (83.88608 ms at a behavioral
 100 MS/s), preceded by 16 x 32768 dedicated foreground samples (5.24288 ms).
 The static case retains initial parameters; the step case changes them at
 41.94304 ms. Changes are deliberate stress tests, not measured PVT rates.
+Without `--full`, a fast single-seed sweep (`--blocks 16 --block-size 2048
+--foreground-blocks 2 --seeds 11`) runs by default.
 
 The output includes configuration and source hashes, per-block CSVs,
 individual/aggregate JSON summaries, aggregate CSV, two PNG figures, 72
 randomization measurements and a JSON file of failure controls. The latter
 72 measurements are 3 seeds x 3 amplitudes x 2 upstream-nonlinearity cases x
-4 dither modes. Existing nonempty output directories are rejected.
+4 dither modes. Explicit nonempty `--output` directories are rejected.
 
 Short command-level check (not enough data to qualify convergence):
 
