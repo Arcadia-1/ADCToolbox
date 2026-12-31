@@ -6,6 +6,7 @@ Dual-track parallel design:
 - Cross-validation: Use Path A coeffs to predict Path B trend → r_squared_binned
 """
 
+import warnings
 import numpy as np
 
 from adctoolbox.fundamentals.fit_sine_4param import fit_sine_4param
@@ -90,6 +91,10 @@ def rearrange_error_by_phase(
             optional fit diagnostics
     """
     if known_base_noise_rms_v is not None:
+        if isinstance(known_base_noise_rms_v, (bool, np.bool_)):
+            raise ValueError(
+                f"known_base_noise_rms_v must be a non-negative float, got {known_base_noise_rms_v!r}"
+            )
         known_base_noise_rms_v = float(known_base_noise_rms_v)
         if not np.isfinite(known_base_noise_rms_v) or known_base_noise_rms_v < 0.0:
             raise ValueError(
@@ -180,9 +185,16 @@ def rearrange_error_by_phase(
     excess_pm_rad = excess_pm_v / amplitude if amplitude > 1e-10 else 0.0
     flat_floor_v = float(np.sqrt(flat_floor_var))
 
-    if known_base_noise_rms_v is not None:
+    if known_base_noise_rms_v is not None and (include_base_noise or known_base_noise_rms_v > 0.0):
         # Independently supplied isotropic base noise uniquely closes the 3-parameter model.
         base_noise_var = known_base_noise_rms_v ** 2
+        if known_base_noise_rms_v > flat_floor_v * (1.0 + 1e-9):
+            warnings.warn(
+                f"known_base_noise_rms_v ({known_base_noise_rms_v:.3e}) exceeds observed "
+                f"flat floor ({flat_floor_v:.3e}); excess AM/PM variances are clamped to zero.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         am_var_final = max(0.0, peak_var - base_noise_var)
         pm_var_final = max(0.0, zero_var - base_noise_var)
         identifiable_assumption = 'known_base_noise'
@@ -192,6 +204,15 @@ def rearrange_error_by_phase(
         am_bounds = (am_v, am_v)
         pm_bounds = (pm_v, pm_v)
         base_bounds = (base_v, base_v)
+        # Recompute r_squared_raw under the constrained model so it stays consistent with r_squared_binned
+        y_pred_raw = (
+            am_var_final * (np.cos(phase_wrapped) ** 2)
+            + pm_var_final * (np.sin(phase_wrapped) ** 2)
+            + base_noise_var
+        )
+        ss_tot_raw = float(np.sum((error_sq - np.mean(error_sq)) ** 2))
+        ss_res_raw = float(np.sum((error_sq - y_pred_raw) ** 2))
+        r_squared_raw = 1.0 - ss_res_raw / ss_tot_raw if ss_tot_raw > 1e-30 else 0.0
     elif include_base_noise:
         # Unconstrained 3-parameter model has 1 unidentifiable degree of freedom:
         # min(a², p²) is indistinguishable from isotropic base noise n².

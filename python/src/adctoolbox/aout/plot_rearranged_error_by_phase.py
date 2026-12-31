@@ -183,8 +183,10 @@ def plot_rearranged_error_by_phase(results: dict, axes=None, ax=None, title: str
         ax2.plot(phase_bins_deg, total_curve, 'k--', linewidth=2, label=f'Total Random = {random_str}')
 
         ax2.set_xlim([0, 360])
-        max_rms = np.nanmax(bin_error_rms_v)
-        ax2.set_ylim([0, max_rms * 1.5])
+        bar_max = float(np.nanmax(bin_error_rms_v)) if np.any(np.isfinite(bin_error_rms_v)) else 0.0
+        curve_max = float(np.nanmax(total_curve)) if np.any(np.isfinite(total_curve)) else 0.0
+        max_rms = max(bar_max, curve_max)
+        ax2.set_ylim([0, max_rms * 1.5 if max_rms > 0.0 else 1.0])
         ax2.set_ylabel('RMS Error')
         ax2.set_title('RMS Error vs Phase')
         ax2.legend(loc='upper left', fontsize=9)

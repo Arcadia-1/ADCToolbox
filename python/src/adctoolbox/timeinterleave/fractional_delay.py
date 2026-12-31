@@ -88,7 +88,7 @@ def fractional_delay_farrow(
     Notes
     -----
     The delay is split into an integer part ``D_int = round(delay_sec * fs)``
-    (applied by zero-padded shift) and a fractional remainder in ``(-0.5, 0.5]``
+    (applied by zero-padded shift) and a fractional remainder in ``[-0.5, 0.5]``
     handled by the centered Lagrange filter. Perturbing ``x[t]`` affects
     ``y[n]`` only when ``|t - (n - D_int)| <= n_taps // 2``. When
     ``delay_sec == 0`` the filter is an impulse at the center tap.

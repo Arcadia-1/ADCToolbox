@@ -3,7 +3,7 @@
 Analyzes residue distribution at each bit position to detect overflow conditions.
 This is useful for sub-radix-2 SAR ADC calibration and redundancy analysis.
 
-Ported from MATLAB: overflowChk.m
+Ported from MATLAB: bitchk.m (legacy overflowChk.m)
 """
 
 import numpy as np

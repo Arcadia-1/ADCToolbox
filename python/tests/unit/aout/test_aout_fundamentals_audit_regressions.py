@@ -192,13 +192,26 @@ def test_rearrange_error_by_phase_identifiability_bounds_and_known_base_noise():
     assert any("Flat Floor" in lbl for lbl in labels)
     assert any("Total Random" in lbl for lbl in labels)
 
-    # Invalid known_base_noise_rms_v raises ValueError
+    # Invalid known_base_noise_rms_v raises ValueError (including bool)
     with pytest.raises(ValueError, match="known_base_noise_rms_v"):
         rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=-1e-6)
+    with pytest.raises(ValueError, match="known_base_noise_rms_v"):
+        rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=True)
     with pytest.raises(ValueError, match="include_base_noise=False"):
         rearrange_error_by_phase(
             sig_eq, norm_freq=f, include_base_noise=False, known_base_noise_rms_v=1e-5
         )
+
+    # Oversized known_base_noise_rms_v emits RuntimeWarning and plot y-limit stays above curve
+    with pytest.warns(RuntimeWarning, match="exceeds observed flat floor"):
+        res_over = rearrange_error_by_phase(
+            sig_eq, norm_freq=f, n_bins=100, max_iterations=0, known_base_noise_rms_v=1e-2
+        )
+    assert res_over["am_noise_rms_v"] == 0.0 and res_over["pm_noise_rms_v"] == 0.0
+    fig_o, (axo1, axo2) = plt.subplots(2, 1)
+    plot_rearranged_error_by_phase(res_over, axes=(axo1, axo2))
+    assert axo2.get_ylim()[1] >= 1e-2
+    plt.close(fig_o)
 
 
 def test_analyze_error_pdf_kl_divergence_is_nonnegative():
@@ -278,6 +291,28 @@ def test_analyze_phase_plane_annotations_match_outlier_sample_coordinates():
     assert len(ann) == 1
     assert ann[0].xy == pytest.approx((x[183], x[189]))
     plt.close(fig)
+
+
+def test_analyze_phase_plane_zero_false_positives_on_hd2_clipping_and_synced_plot():
+    # Red-team regressions: smooth HD2 and clipping must yield 0 false outliers,
+    # plotted red markers must stay synchronized with res["outliers"], and
+    # invalid threshold must raise ValueError.
+    n = np.arange(512)
+    s_hd2 = np.sin(2 * np.pi * 17 * n / 512) + 0.10 * np.sin(2 * np.pi * 34 * n / 512)
+    fig, ax = plt.subplots()
+    r_hd2 = analyze_phase_plane(s_hd2, lag="auto", ax=ax, create_plot=True)
+    assert len(r_hd2["outliers"]) == 0
+    assert len(ax.collections) == 1  # trajectory only, 0 red anomaly markers
+    plt.close(fig)
+
+    s_clip = np.clip(np.sin(2 * np.pi * 17 * n / 512), -0.8, 0.8)
+    r_clip = analyze_phase_plane(s_clip, lag="auto", create_plot=False)
+    assert len(r_clip["outliers"]) == 0
+
+    with pytest.raises(ValueError, match="threshold"):
+        analyze_phase_plane(s_hd2, lag=8, threshold=0.0, create_plot=False)
+    with pytest.raises(ValueError, match="threshold"):
+        analyze_phase_plane(s_hd2, lag=8, threshold=np.nan, create_plot=False)
 
 
 def test_analyze_error_autocorr_residual_mode_and_max_lag_guard():

@@ -140,6 +140,25 @@ def test_predict_spurs_nyquist_gain_skew_and_generic_frequency():
     assert len(s0) == M - 1
     np.testing.assert_allclose([s["amp"] for s in s0], [s["amp"] for s in s1], atol=1e-14)
 
+    # DC-aliased carrier (fin = fs): carrier has RMS power amp^2 (equiv sine amp*sqrt(2))
+    spurs_dc = predict_spurs(
+        {"gain": gain, "offset": np.zeros(M), "skew": skew, "A": 1.0, "phase": None},
+        fs=fs,
+        fin=fs,
+        full_scale=1.0,
+    )
+    gs_dc = [s for s in spurs_dc if s["kind"] == "gain_skew"]
+    x_dc = gain[n % M] * np.cos(2 * np.pi * fs * (n / fs + skew[n % M]))
+    spec_dc = np.abs(np.fft.rfft(x_dc)) / N
+    spec_dc[1:-1] *= 2.0
+    for s in gs_dc:
+        b = int(round(s["freq_hz"] * N / fs))
+        assert s["amp"] == pytest.approx(spec_dc[b], abs=1e-12)
+        is_nyq = (b == N // 2)
+        spur_equiv = spec_dc[b] * np.sqrt(2.0) if is_nyq else spec_dc[b]
+        expected_dbc_dc = 20 * np.log10(spur_equiv / (spec_dc[0] * np.sqrt(2.0)))
+        assert s["dbc"] == pytest.approx(expected_dbc_dc, abs=1e-10)
+
 
 def test_calibrate_foreground_exact_fft_at_large_skew_and_validates_gain():
     # Large skew (0.55 samples) previously caused Richardson iteration to diverge

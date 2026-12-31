@@ -70,8 +70,6 @@ def test_analyze_overflow_traces_ofb_mask_only_up_to_chkpos_matching_matlab_bitc
     # scatter highlights intentionally trace bit `ofb`'s overflow/underflow
     # samples across MSB..ofb (columns 0..M-ofb) and omit highlights on lower
     # bits (ii > M-ofb), matching MATLAB bitchk.m.
-    import matplotlib
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     raw = np.array([

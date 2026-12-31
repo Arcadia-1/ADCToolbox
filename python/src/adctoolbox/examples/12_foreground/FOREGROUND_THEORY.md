@@ -156,7 +156,7 @@ normalization statistics are stored separately.
 |---|---|
 | Gain and offset | An affine model is usually sufficient. |
 | Smooth, invertible static distortion in an ADC or its front end | Start with a static polynomial; MLP is an alternative learned mapping. |
-| Repeatable short memory, such as acquisition/settling or reference-path effects | History models may help if features and excitation capture the dynamics. Our plant tests the repository's previous coarse-quantized-output feedback, including its coarse/fine quantization; it does not validate every settling mechanism. |
+| Repeatable short memory, such as acquisition/settling or reference-path effects | History models may help if features and excitation capture the dynamics. Our plant tests the repository's causal previous-sample 4-bit coarse-MSB feedback; it does not validate every settling mechanism. |
 | SAR capacitor mismatch or Pipeline stage errors visible in decision bits | Physical bit-weight/stage-code methods may be preferable. Final-code models do not identify those internal parameters. |
 | Sharp code-dependent INL | A global low-degree polynomial may underfit; consider characterized LUT/bit-weight methods. Not validated by this smooth plant. |
 | Time-interleaved mismatch | Channel identity, alignment or separate channel mappings are generally needed. The default four-history example is not a validated TI calibration. |
@@ -173,9 +173,9 @@ every ADC architecture or make unobservable errors identifiable.
 
 The capture helper now calls the original signal-generator APIs: static
 `u=x+.015*x^2+.04*x^3`, optionally `apply_memory_effect(u, memory_strength=.04)`,
-noise, then a clipped 14-bit quantizer. The memory API combines coarse/fine
-quantization with delayed coarse-code feedback; it is not the removed custom
-linear FIR. Details and boundary handling are in `FOREGROUND_WORKFLOWS.md`.
+noise, then a clipped 14-bit quantizer. The memory API adds causal delayed
+4-bit coarse-MSB feedback to the continuous analog path; it is not the removed
+custom linear FIR. Details and boundary handling are in `FOREGROUND_WORKFLOWS.md`.
 The static transfer is monotonic, but the memory model has code discontinuities.
 Reusing repository code does not establish physical fidelity or eliminate model
 selection bias. In particular, low-order smooth distortion favors polynomial

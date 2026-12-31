@@ -12,10 +12,16 @@ k and M-k are one tone at the same frequency, reported once at twice the size.
 Skew is folded into the complex per-channel gain
 ``alpha_m = gain_m · e^{j 2π fin · t_m}``. For generic ``fin`` (not an integer
 multiple of ``fs / (2M)``), all M folded gain/skew frequencies are distinct.
-When ``fin`` is a resonant multiple of ``fs / (2M)``, components folding onto
-the same frequency in ``[0, fs/2]`` (including onto the carrier itself) are
-coherently combined with conjugate reflection and input carrier ``phase``
-(for ``x(t) = A cos(2π fin t + phase)``).
+When ``fin`` is a resonant multiple of ``fs / (2M)``, ``gain_skew`` components
+folding onto the same frequency in ``[0, fs/2]`` (including onto the carrier
+itself) are coherently combined with conjugate reflection and input carrier
+``phase`` (for ``x(t) = A cos(2π fin t + phase)``).
+
+``'offset'`` and ``'gain_skew'`` spurs are returned as separate attribution
+categories (each coherently combined within its own category). If ``fin`` is an
+exact integer multiple of ``fs / M`` where an offset spur coincides with a
+gain/skew spur or the carrier, the total observed FFT bin is the coherent
+complex sum of both categories.
 """
 from __future__ import annotations
 
@@ -79,13 +85,21 @@ def predict_spurs(
             raise ValueError("fin must be provided via argument or params['fin']")
     fin = float(fin)
     fs = float(fs)
+    full_scale = float(full_scale)
+    if not np.isfinite(fs) or fs <= 0.0:
+        raise ValueError(f"fs must be finite and positive, got {fs!r}")
+    if not np.isfinite(full_scale) or full_scale <= 0.0:
+        raise ValueError(f"full_scale must be finite and positive, got {full_scale!r}")
 
     if phase is None:
-        phase = float(params.get("phase", 0.0))
+        raw_phase = params.get("phase", 0.0)
+        phase = 0.0 if raw_phase is None else float(raw_phase)
     else:
         phase = float(phase)
 
     M = gain.size
+    if M == 0:
+        raise ValueError("gain / offset / skew must be non-empty")
     if not (offset.size == M and skew.size == M):
         raise ValueError("gain / offset / skew must all have length M")
 
@@ -154,7 +168,13 @@ def predict_spurs(
     # rather than creating a separate spur at the carrier frequency.
     carrier_group = next(grp for grp in gs_groups if 0 in grp["ks"])
     fundamental_amp = float(np.abs(carrier_group["phasor"]))
-    fund_equiv = fundamental_amp * np.sqrt(2.0) if carrier_group["is_nyq"] else fundamental_amp
+    # Both real DC (amp * 1) and real Nyquist (amp * (-1)^n) carry RMS power amp^2
+    # vs a sinusoid's amp^2 / 2, so their equivalent sine amplitude is amp * sqrt(2).
+    fund_equiv = (
+        fundamental_amp * np.sqrt(2.0)
+        if (carrier_group["is_nyq"] or carrier_group["is_dc"])
+        else fundamental_amp
+    )
     fund_dbfs = 20 * np.log10(max(fund_equiv / full_scale, 1e-300))
 
     def _to_db(amp: float, is_nyquist_real: bool = False) -> tuple[float, float]:

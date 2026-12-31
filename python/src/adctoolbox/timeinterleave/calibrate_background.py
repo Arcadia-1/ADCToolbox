@@ -1,6 +1,6 @@
 """Background calibration algorithms for Time-Interleaved ADCs (TI-ADCs).
 
-Provides blind/observable-only background estimators and a causal streaming
+Provides blind/observable-only background estimators and a block-causal
 calibrator for per-channel offset, gain, and timing-skew mismatches without
 requiring a dedicated foreground tone sweep:
 
@@ -282,8 +282,10 @@ class TIBackgroundCalibrator:
 
     - ``skew_method='farrow'`` (default) uses a centered Lagrange FIR inside
       :func:`calibrate_foreground` (up to 3 passes, giving finite lookahead and
-      boundary transient of ``3 * (n_taps // 2)`` samples on each end with zero
-      circular wrap-around; edges are trimmed before measuring update stats).
+      boundary transient of ``3 * (n_taps // 2 + max(|round(skew * fs)|))``
+      samples on each end with zero circular wrap-around; for the default
+      ``max_skew_sec = 0.25 / fs`` this simplifies to ``3 * (n_taps // 2)``
+      samples, which are trimmed before measuring update stats).
     - ``skew_method='fft'`` applies a block-periodic DFT phase rotation across
       the entire block (non-causal within the block with circular boundary
       coupling; best suited to coherent/periodic blocks or long captures with

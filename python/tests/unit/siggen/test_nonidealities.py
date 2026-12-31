@@ -168,3 +168,12 @@ def test_memory_effect_zero_strength_is_exact_identity_and_causal():
     np.testing.assert_allclose(
         gen.apply_memory_effect(x3, memory_strength=0.05), expected_y3, atol=1e-15
     )
+
+    # Tuple array_like works; 0D and 2D inputs raise ValueError
+    np.testing.assert_allclose(
+        gen.apply_memory_effect(tuple(x3.tolist()), memory_strength=0.05), expected_y3, atol=1e-15
+    )
+    with pytest.raises(ValueError, match="1-D"):
+        gen.apply_memory_effect(np.array(0.5), memory_strength=0.05)
+    with pytest.raises(ValueError, match="1-D"):
+        gen.apply_memory_effect(np.zeros((2, 4)), memory_strength=0.05)

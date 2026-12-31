@@ -23,11 +23,14 @@ def _resolve_scale_range(
     if max_scale_range is None:
         return float(np.max(sig_avg) - np.min(sig_avg))
 
-    if isinstance(max_scale_range, bool):
+    if isinstance(max_scale_range, (bool, np.bool_)):
         raise ValueError(f"max_scale_range must be a positive scalar or (min, max) pair, got {max_scale_range!r}")
 
     if np.ndim(max_scale_range) > 0:
-        arr = np.asarray(max_scale_range, dtype=float)
+        raw_arr = np.asarray(max_scale_range)
+        if raw_arr.dtype == bool or any(isinstance(v, (bool, np.bool_)) for v in raw_arr.ravel()):
+            raise ValueError(f"max_scale_range elements must be numeric, not bool: {max_scale_range!r}")
+        arr = raw_arr.astype(float)
         if arr.ndim != 1 or arr.size != 2:
             raise ValueError(
                 f"max_scale_range sequence must have 2 elements (min, max), got shape {arr.shape}"

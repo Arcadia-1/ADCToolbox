@@ -206,7 +206,14 @@ class ADC_Signal_Generator:
         initial_msb : float, default=0.0
             Previous coarse MSB state assumed before sample 0.
         """
-        signal = np.asarray(self._resolve_signal(input_signal), dtype=float)
+        if input_signal is None:
+            signal = np.asarray(self.get_clean_signal(), dtype=float)
+        else:
+            signal = np.asarray(input_signal, dtype=float)
+        if signal.ndim != 1:
+            raise ValueError(
+                f"apply_memory_effect expects a 1-D input_signal, got shape {signal.shape}"
+            )
         if memory_strength == 0:
             return signal.copy()
 
