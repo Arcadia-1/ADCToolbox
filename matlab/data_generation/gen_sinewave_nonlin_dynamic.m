@@ -1,10 +1,10 @@
 %% Centralized Configuration for Sinewave Generation
 common_gen_sinewave;
 %% Simulation Parameters
-T_track = (1 / Fs) * 0.2; % 0.45ns tracking window
+T_track = (1 / Fs) * 0.2; % 20% of sampling period (80 ps at Fs = 2.5 GHz)
 
 %% Sweep Parameters to generate different distortion levels
-% List of Input Frequencies (100 MHz to 1000 MHz in steps of 100 MHz)
+% Target input frequencies (Hz)
 Fin_Target_list = 450e6;
 
 % List of Nominal Time Constants (controls linear bandwidth/phase lag)
@@ -20,11 +20,12 @@ for k_fin = 1:length(Fin_Target_list)
 
     Fin_Target = Fin_Target_list(k_fin);
 
-    % Coherent Frequency Calculation (Inline logic replacing findBin)
-    J = round(Fin_Target/Fs*N);
-    if mod(J, 2) == 0, J = J + 1; end % Ensure odd bin
+    % Coherent Frequency Calculation (coprime odd bin for power-of-two N)
+    J = findbin(Fs, Fin_Target, N);
     Fin = J * Fs / N;
 
+    % Rebuild ideal_phase for this loop's coherent Fin (do not reuse common_gen_sinewave's 1 GHz phase)
+    ideal_phase = 2 * pi * Fin * (0:N - 1)' / Fs;
     sinewave = A * sin(ideal_phase);
 
     for k = 1:length(Tau0_list)
