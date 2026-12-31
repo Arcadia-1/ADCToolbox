@@ -107,6 +107,99 @@ def test_rearrange_error_by_phase_and_value_exclude_deterministic_distortion():
     rv = rearrange_error_by_value(sig_hd2, norm_freq=f, n_bins=100, max_iterations=0)
     assert np.nanmedian(rv["error_rms"]) < 1e-3
 
+    # Issue #140: total_rms_v must include deterministic distortion (match full error RMS),
+    # while random_noise_rms_v and deterministic_rms_v decompose it orthogonally.
+    full_err_rms = float(np.sqrt(np.mean(rp["error"] ** 2)))
+    assert rp["total_rms_v"] == pytest.approx(full_err_rms, rel=1e-12)
+    assert rp["total_rms_v"] > 0.007
+    assert rp["deterministic_rms_v"] > 0.007
+    assert rp["random_noise_rms_v"] < 1e-3
+    assert rp["deterministic_rms_v"] ** 2 + rp["random_noise_rms_v"] ** 2 == pytest.approx(
+        rp["total_rms_v"] ** 2, rel=1e-12
+    )
+
+
+def test_rearrange_error_by_phase_identifiability_bounds_and_known_base_noise():
+    # Issue #148: equal AM=50 uV, PM=50 uV, base=0 uV produces the exact same
+    # phase-variance curve as AM=0, PM=0, base=50 uV. Unconstrained fitting
+    # must expose identifiable observables and feasible bounds containing truth,
+    # while supplying known_base_noise_rms_v uniquely closes the 3-param model.
+    N = 2**17
+    f = 1001.0 / N
+    A = 0.49
+    n = np.arange(N)
+    rng = np.random.default_rng(20261231)
+    am = rng.standard_normal(N) * 50e-6
+    pm = rng.standard_normal(N) * 50e-6 / A
+    sig_eq = (A + am) * np.sin(2 * np.pi * f * n + pm)
+
+    res_unc = rearrange_error_by_phase(
+        sig_eq, norm_freq=f, n_bins=100, include_base_noise=True, max_iterations=0
+    )
+    assert res_unc["identifiable_assumption"] == "excess_over_flat_floor"
+    assert res_unc["flat_floor_rms_v"] == pytest.approx(50e-6, rel=0.05)
+    assert abs(res_unc["cos2phi_coeff_v2"]) < 2e-10
+    assert res_unc["mean_random_var_v2"] == pytest.approx((50e-6) ** 2, rel=0.05)
+    # True values (50 uV AM, 50 uV PM, 0 uV base) must lie within reported feasible bounds
+    am_lo, am_hi = res_unc["am_noise_rms_bounds_v"]
+    pm_lo, pm_hi = res_unc["pm_noise_rms_bounds_v"]
+    bn_lo, bn_hi = res_unc["base_noise_rms_bounds_v"]
+    assert am_lo <= 50e-6 <= am_hi * 1.05
+    assert pm_lo <= 50e-6 <= pm_hi * 1.05
+    assert bn_lo == 0.0 and bn_hi == pytest.approx(50e-6, rel=0.05)
+
+    # Supplying known_base_noise_rms_v=0.0 uniquely identifies both AM and PM ≈ 50 uV
+    res_closed0 = rearrange_error_by_phase(
+        sig_eq,
+        norm_freq=f,
+        n_bins=100,
+        include_base_noise=True,
+        max_iterations=0,
+        known_base_noise_rms_v=0.0,
+    )
+    assert res_closed0["identifiable_assumption"] == "known_base_noise"
+    assert res_closed0["am_noise_rms_v"] == pytest.approx(50e-6, rel=0.05)
+    assert res_closed0["pm_noise_rms_v"] == pytest.approx(50e-6, rel=0.05)
+    assert res_closed0["base_noise_rms_v"] == 0.0
+    assert res_closed0["am_noise_rms_bounds_v"] == (
+        res_closed0["am_noise_rms_v"],
+        res_closed0["am_noise_rms_v"],
+    )
+
+    # Mixed AM=50 uV + PM=50 uV + known thermal=30 uV
+    th = rng.standard_normal(N) * 30e-6
+    sig_mix = sig_eq + th
+    res_mix = rearrange_error_by_phase(
+        sig_mix,
+        norm_freq=f,
+        n_bins=100,
+        include_base_noise=True,
+        max_iterations=0,
+        known_base_noise_rms_v=30e-6,
+    )
+    assert res_mix["am_noise_rms_v"] == pytest.approx(50e-6, rel=0.08)
+    assert res_mix["pm_noise_rms_v"] == pytest.approx(50e-6, rel=0.08)
+    assert res_mix["base_noise_rms_v"] == pytest.approx(30e-6)
+
+    # Plot legend reflects excess/flat-floor assumption and Total Random
+    from adctoolbox.aout.plot_rearranged_error_by_phase import plot_rearranged_error_by_phase
+    fig, (ax1, ax2) = plt.subplots(2, 1)
+    plot_rearranged_error_by_phase(res_unc, axes=(ax1, ax2))
+    labels = [t.get_text() for t in ax2.get_legend().get_texts()]
+    plt.close(fig)
+    assert any("Excess AM" in lbl for lbl in labels)
+    assert any("Excess PM" in lbl for lbl in labels)
+    assert any("Flat Floor" in lbl for lbl in labels)
+    assert any("Total Random" in lbl for lbl in labels)
+
+    # Invalid known_base_noise_rms_v raises ValueError
+    with pytest.raises(ValueError, match="known_base_noise_rms_v"):
+        rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=-1e-6)
+    with pytest.raises(ValueError, match="include_base_noise=False"):
+        rearrange_error_by_phase(
+            sig_eq, norm_freq=f, include_base_noise=False, known_base_noise_rms_v=1e-5
+        )
+
 
 def test_analyze_error_pdf_kl_divergence_is_nonnegative():
     n = 4096

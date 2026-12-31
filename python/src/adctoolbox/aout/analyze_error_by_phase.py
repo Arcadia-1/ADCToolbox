@@ -15,7 +15,8 @@ def analyze_error_by_phase(
     title: str = None,
     max_iterations: int = 100,
     tolerance: float = 1e-9,
-    return_fit: bool = False
+    return_fit: bool = False,
+    known_base_noise_rms_v: float | None = None,
 ) -> dict[str, Any]:
     """Analyze phase error using AM/PM decomposition.
 
@@ -33,7 +34,8 @@ def analyze_error_by_phase(
     n_bins : int, default=100
         Number of phase bins for visualization.
     include_base_noise : bool, default=True
-        Include base noise term in fitting model.
+        Include base noise term in fitting model. See
+        :func:`rearrange_error_by_phase` for identifiability details.
     create_plot : bool, default=True
         Whether to display result plot.
     axes : tuple, optional
@@ -49,11 +51,18 @@ def analyze_error_by_phase(
         Frequency-refinement convergence threshold passed to fit_sine_4param.
     return_fit : bool, default=False
         If True, include scalar sine-fit diagnostics under results['fit'].
+    known_base_noise_rms_v : float, optional
+        Independently measured isotropic base noise RMS (in signal units, >= 0)
+        to uniquely identify AM and PM variances.
 
     Returns
     -------
     dict
-        Numerics: am_noise_rms_v, pm_noise_rms_v, pm_noise_rms_rad, base_noise_rms_v, total_rms_v
+        Numerics: total_rms_v, deterministic_rms_v, random_noise_rms_v,
+        am_noise_rms_v, pm_noise_rms_v, pm_noise_rms_rad, base_noise_rms_v,
+        plus identifiable observables/bounds (cos2phi_coeff_v2,
+        mean_random_var_v2, excess_am_rms_v, excess_pm_rms_v, flat_floor_rms_v,
+        *_bounds_v, identifiable_assumption).
         Validation: r_squared_raw (energy ratio), r_squared_binned (model confidence)
         Visualization: bin_error_rms_v, bin_error_mean_v, phase_bin_centers_rad
         Metadata: amplitude, dc_offset, norm_freq, fitted_signal, error, phase
@@ -66,7 +75,8 @@ def analyze_error_by_phase(
         include_base_noise=include_base_noise,
         max_iterations=max_iterations,
         tolerance=tolerance,
-        return_fit=return_fit
+        return_fit=return_fit,
+        known_base_noise_rms_v=known_base_noise_rms_v,
     )
 
     # 2. Plot (always uses binned bar plot)
