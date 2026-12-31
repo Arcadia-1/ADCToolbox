@@ -141,3 +141,30 @@ def test_dynamic_ra_gain_error_coarse_path_preserves_legacy_formula():
     )
 
     np.testing.assert_allclose(actual, expected_ac + gen.DC)
+
+
+def test_memory_effect_zero_strength_is_exact_identity_and_causal():
+    # Issue #149: memory_strength=0 must be an exact identity (no hidden 16-bit
+    # quantization) and sample 0 must not depend on the final sample of the record.
+    gen = _generator(dc=0.0, n=4096)
+    x = np.linspace(-0.49, 0.49, 4097)
+    y0 = gen.apply_memory_effect(x, memory_strength=0.0)
+    np.testing.assert_array_equal(y0, x)
+    assert y0 is not x
+
+    # Causal first sample: modifying x[-1] must NOT change y[0]
+    x2 = np.array([0.0, 0.0, 0.0, 1.0])
+    y2 = gen.apply_memory_effect(x2, memory_strength=0.5)
+    np.testing.assert_array_equal(y2, np.array([0.0, 0.0, 0.0, 1.0]))
+
+    # Explicit initial_msb supports stateful continuation across blocks
+    y2_init = gen.apply_memory_effect(x2, memory_strength=0.5, initial_msb=0.5)
+    np.testing.assert_allclose(y2_init, np.array([0.25, 0.0, 0.0, 1.0]), atol=1e-15)
+
+    # Non-zero memory adds memory_strength * prev_4bit_msb to continuous signal
+    x3 = np.array([0.13, 0.27, -0.05, 0.81])
+    expected_msb = np.floor(x3 * 16.0) / 16.0
+    expected_y3 = x3 + 0.05 * np.array([0.0, expected_msb[0], expected_msb[1], expected_msb[2]])
+    np.testing.assert_allclose(
+        gen.apply_memory_effect(x3, memory_strength=0.05), expected_y3, atol=1e-15
+    )

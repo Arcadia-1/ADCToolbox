@@ -184,18 +184,42 @@ class ADC_Signal_Generator:
 
         return signal_distorted + self.DC
     
-    def apply_memory_effect(self, input_signal=None, memory_strength=0.009):
-        """Apply memory effect (charge injection). The previous MSB decision leaks back to the input.
-        Params: input_signal, memory_strength (default 0.009)."""
-        signal = self._resolve_signal(input_signal)
-        # Quantize into MSB (4-bit coarse) and LSB (12-bit fine -> 16-bit total) stages
+    def apply_memory_effect(
+        self,
+        input_signal=None,
+        memory_strength: float = 0.009,
+        initial_msb: float = 0.0,
+    ):
+        """Apply causal charge-injection memory from the previous 4-bit coarse MSB decision.
+
+        Adds ``memory_strength * msb_prev`` directly to the input signal without
+        quantizing the signal path itself, so ``memory_strength=0`` is an exact
+        identity transform. The first sample uses ``initial_msb`` (default ``0.0``)
+        rather than wrapping the last sample of the record.
+
+        Parameters
+        ----------
+        input_signal : array_like, optional
+            Input signal; defaults to the generator's clean sine wave.
+        memory_strength : float, default=0.009
+            Coupling gain from the previous sample's 4-bit coarse MSB level.
+        initial_msb : float, default=0.0
+            Previous coarse MSB state assumed before sample 0.
+        """
+        signal = np.asarray(self._resolve_signal(input_signal), dtype=float)
+        if memory_strength == 0:
+            return signal.copy()
+
+        # Extract 4-bit coarse MSB decision for charge-injection memory only;
+        # leave the main signal path unquantized (quantization is modeled
+        # separately via apply_quantization_noise).
         msb = np.floor(signal * 2**4) / 2**4
-        lsb = np.floor((signal - msb) * 2**16) / 2**16
+        msb_prev = np.empty_like(msb)
+        if msb.size > 0:
+            msb_prev[0] = float(initial_msb)
+            msb_prev[1:] = msb[:-1]
 
-        # Apply memory effect from previous MSB
-        msb_shifted = np.roll(msb, shift=1)
-
-        return msb + lsb + memory_strength * msb_shifted
+        return signal + memory_strength * msb_prev
 
     def apply_incomplete_sampling(self, input_signal=None, T_track=None, tau_nom=40e-12, coeff_k=0.15):
         """Apply dynamic nonlinearity (tracking/settling). Models slew-rate and signal-dependent settling errors. 
