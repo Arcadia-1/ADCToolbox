@@ -228,3 +228,33 @@ def test_enob_formula():
     expected_enob = (result['sndr'] - 1.76) / 6.02
     np.testing.assert_allclose(result['enob'], expected_enob, atol=1e-10)
     plt.close('all')
+
+
+def test_high_osr_white_noise_no_unconditional_mask_bias():
+    # Issue #153: on white noise (with in-band fundamental), high-OSR SNDR must
+    # not suffer +5 dB optimistic bias from unconditional DC/fundamental masking,
+    # and must agree closely with unmasked MATLAB perfosr.m semantics.
+    N = 8192
+    n = np.arange(N)
+    osr = np.array([64.0, 256.0, 1024.0, 2048.0])
+    sndr_auto = np.zeros(len(osr))
+    sndr_unmasked = np.zeros(len(osr))
+    n_trials = 30
+    for trial in range(n_trials):
+        rng = np.random.default_rng(1000 + trial)
+        y = 0.45 * np.sin(2 * np.pi * 20 * n / N + 0.2) + 0.5 + 1e-3 * rng.standard_normal(N)
+        sndr_auto += sweep_performance_vs_osr(y, osr=osr, create_plot=False)['sndr']
+        sndr_unmasked += sweep_performance_vs_osr(
+            y, osr=osr, create_plot=False, mask_leakage=False
+        )['sndr']
+
+    sndr_auto /= n_trials
+    sndr_unmasked /= n_trials
+    truth = 10.0 * np.log10(0.45**2 / 2.0 / (1e-6 / osr))
+
+    # Must match unmasked perfosr.m within < 0.5 dB and theory within 1.5 dB at OSR 1024/2048
+    np.testing.assert_allclose(sndr_auto, sndr_unmasked, atol=0.5)
+    assert np.all(np.abs(sndr_auto - truth) < 1.5)
+
+    with pytest.raises(ValueError, match="mask_leakage"):
+        sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage="invalid")

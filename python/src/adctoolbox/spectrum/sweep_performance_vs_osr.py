@@ -33,6 +33,7 @@ def sweep_performance_vs_osr(
     ax: plt.Axes | None = None,
     logscale: bool = True,
     smooth: int | None = None,
+    mask_leakage: bool | str = "auto",
 ) -> dict:
     """
     Sweep ADC performance metrics versus oversampling ratio.
@@ -55,6 +56,17 @@ def sweep_performance_vs_osr(
     smooth : int, optional
         Half-width used for local SNDR slope estimation. Default matches the
         local MATLAB-style heuristic.
+    mask_leakage : {'auto', False, True}, default='auto'
+        Controls masking of residual DC (bins 0..1) and fundamental-lobe
+        sine-fit leakage in the residual spectrum:
+
+        - ``'auto'`` (default): mask only when residual DC or fundamental-lobe
+          energy is a clear fit-leakage spike (> 25x local median floor, as in
+          high-order delta-sigma modulators with strong out-of-band noise). For
+          flat/broadband noise, zero bins are masked so high-OSR SNDR matches
+          MATLAB ``perfosr.m`` without positive bias.
+        - ``False``: never mask (strictly matches MATLAB ``perfosr.m``).
+        - ``True``: unconditionally mask DC (bins 0..1) and fundamental ±3 bins.
 
     Returns
     -------
@@ -84,6 +96,9 @@ def sweep_performance_vs_osr(
     if np.any(~np.isfinite(osr)) or np.any(osr <= 0):
         raise ValueError("osr values must be finite and positive")
 
+    if not (isinstance(mask_leakage, bool) or mask_leakage == "auto"):
+        raise ValueError(f"mask_leakage must be 'auto', True, or False, got {mask_leakage!r}")
+
     # Step 1: Sine fit to separate ideal signal from error
     fit_result = fit_sine_4param(data)
     sig_fit = fit_result['fitted_signal']
@@ -97,15 +112,34 @@ def sweep_performance_vs_osr(
     err_windowed = err * win / np.sqrt(np.mean(win ** 2))
     err_spec = _one_sided_rms_power_spectrum(err_windowed)
 
-    # Mask residual DC leakage (bins 0..1) and fundamental sine-fit leakage
-    # (center ± 3 bins) caused by unweighted time-domain fitting in strong
-    # out-of-band noise (e.g. high-order delta-sigma modulators).
-    err_spec[: min(2, len(err_spec))] = 0.0
+    # Mask residual DC / fundamental sine-fit leakage only when requested or
+    # when adaptive detection confirms an actual fit-leakage spike above local floor.
+    n_spec = len(err_spec)
     fund_bin = int(round(freq * n))
-    if 0 <= fund_bin < len(err_spec):
-        f_lo = max(0, fund_bin - 3)
-        f_hi = min(len(err_spec), fund_bin + 4)
-        err_spec[f_lo:f_hi] = 0.0
+    half_width = min(3, max(1, fund_bin - 2)) if fund_bin >= 3 else 1
+    f_lo = max(0, fund_bin - half_width)
+    f_hi = min(n_spec, fund_bin + half_width + 1)
+
+    if mask_leakage is True:
+        err_spec[: min(2, n_spec)] = 0.0
+        if 0 <= fund_bin < n_spec:
+            err_spec[f_lo:f_hi] = 0.0
+    elif mask_leakage == "auto" and n_spec > 10:
+        # Compare DC bins against nearby non-fundamental bins
+        dc_nb_idx = [b for b in range(2, min(20, n_spec)) if not (f_lo <= b < f_hi)]
+        if len(dc_nb_idx) >= 4:
+            dc_ref = float(np.median(err_spec[dc_nb_idx]))
+            if dc_ref > 0.0 and float(np.max(err_spec[:2])) > 25.0 * dc_ref:
+                err_spec[:2] = 0.0
+
+        if 0 <= fund_bin < n_spec:
+            left_nb = err_spec[max(2, f_lo - 8) : max(2, f_lo)]
+            right_nb = err_spec[f_hi : min(n_spec, f_hi + 8)]
+            nb = np.concatenate((left_nb, right_nb))
+            if nb.size >= 4:
+                nb_med = float(np.median(nb))
+                if nb_med > 0.0 and float(np.max(err_spec[f_lo:f_hi])) > 25.0 * nb_med:
+                    err_spec[f_lo:f_hi] = 0.0
 
     # Integrate each candidate spur over its 3-bin Hann main lobe (center ± 1)
     # to eliminate the single-bin Hann ENBW bias (+1.76 dB coherent, +3.19 dB
