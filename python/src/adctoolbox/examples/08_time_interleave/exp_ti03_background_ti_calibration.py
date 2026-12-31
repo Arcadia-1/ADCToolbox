@@ -121,6 +121,8 @@ def main() -> None:
     offset_hist = np.zeros((n_blocks, M))
     gain_hist = np.zeros((n_blocks, M))
     skew_hist = np.zeros((n_blocks, M))
+    true_offset_hist = np.zeros((n_blocks, M))
+    true_gain_hist = np.zeros((n_blocks, M))
     true_skew_hist = np.zeros((n_blocks, M))
     sndr_hist = np.zeros(n_blocks)
     sfdr_hist = np.zeros(n_blocks)
@@ -150,6 +152,8 @@ def main() -> None:
         offset_hist[b] = state["offset"]
         gain_hist[b] = state["gain"]
         skew_hist[b] = state["skew"]
+        true_offset_hist[b] = off_t
+        true_gain_hist[b] = gain_t
         true_skew_hist[b] = skew_t
 
     # Final held-out spectrum after convergence & drift recovery
@@ -162,14 +166,18 @@ def main() -> None:
 
     print(f"Before cal: SNDR={spec_before['sndr_dbc']:.2f} dB, SFDR={spec_before['sfdr_dbc']:.2f} dBc")
     print(f"After  cal: SNDR={spec_after['sndr_dbc']:.2f} dB, SFDR={spec_after['sfdr_dbc']:.2f} dBc")
-    print(f"True   skew (ps): {np.round(skew_drift * 1e12, 3).tolist()}")
-    print(f"Est    skew (ps): {np.round(cal.skew_estimate * 1e12, 3).tolist()}")
+    print(f"True   offset (mV): {np.round(offset_drift * 1e3, 3).tolist()}")
+    print(f"Est    offset (mV): {np.round(cal.offset_estimate * 1e3, 3).tolist()}")
+    print(f"True   gain       : {np.round(gain_drift, 5).tolist()}")
+    print(f"Est    gain       : {np.round(cal.gain_estimate, 5).tolist()}")
+    print(f"True   skew (ps)  : {np.round(skew_drift * 1e12, 3).tolist()}")
+    print(f"Est    skew (ps)  : {np.round(cal.skew_estimate * 1e12, 3).tolist()}")
 
     output_dir = Path(__file__).parent / "output"
     output_dir.mkdir(exist_ok=True)
     blocks = np.arange(n_blocks)
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8.5), layout="constrained")
+    fig, axes = plt.subplots(3, 2, figsize=(12, 11.5), layout="constrained")
 
     plt.sca(axes[0, 0])
     analyze_spectrum(x_eval_before, fs=fs)
@@ -185,7 +193,29 @@ def main() -> None:
         f"SFDR={spec_after['sfdr_dbc']:.1f} dBc)"
     )
 
-    ax_s = axes[1, 0]
+    ax_o = axes[1, 0]
+    for ch in range(1, M):
+        ax_o.plot(blocks, offset_hist[:, ch] * 1e3, label=f"ch{ch} est", color=f"C{ch}")
+        ax_o.plot(blocks, true_offset_hist[:, ch] * 1e3, "--", alpha=0.6, color=f"C{ch}")
+    ax_o.axvline(drift_block, color="k", linestyle=":", alpha=0.6, label="thermal drift step")
+    ax_o.set_xlabel("Background update block")
+    ax_o.set_ylabel("Relative offset (mV)")
+    ax_o.set_title("Blind Offset Tracking Under Multitone Input (dashed = truth)")
+    ax_o.grid(True, alpha=0.3)
+    ax_o.legend(fontsize=8, loc="center right", bbox_to_anchor=(0.99, 0.32))
+
+    ax_g = axes[1, 1]
+    for ch in range(1, M):
+        ax_g.plot(blocks, (gain_hist[:, ch] - 1.0) * 100.0, label=f"ch{ch} est", color=f"C{ch}")
+        ax_g.plot(blocks, (true_gain_hist[:, ch] - 1.0) * 100.0, "--", alpha=0.6, color=f"C{ch}")
+    ax_g.axvline(drift_block, color="k", linestyle=":", alpha=0.6, label="thermal drift step")
+    ax_g.set_xlabel("Background update block")
+    ax_g.set_ylabel("Relative gain mismatch (%)")
+    ax_g.set_title("Blind Gain Tracking Under Multitone Input (dashed = truth)")
+    ax_g.grid(True, alpha=0.3)
+    ax_g.legend(fontsize=8)
+
+    ax_s = axes[2, 0]
     for ch in range(1, M):
         ax_s.plot(blocks, skew_hist[:, ch] * 1e12, label=f"ch{ch} est", color=f"C{ch}")
         ax_s.plot(blocks, true_skew_hist[:, ch] * 1e12, "--", alpha=0.6, color=f"C{ch}")
@@ -196,7 +226,7 @@ def main() -> None:
     ax_s.grid(True, alpha=0.3)
     ax_s.legend(fontsize=8)
 
-    ax_p = axes[1, 1]
+    ax_p = axes[2, 1]
     ax_p.plot(blocks, sndr_hist, label="SNDR (dB)", color="C0")
     ax_p.plot(blocks, sfdr_hist, label="SFDR (dBc)", color="C1")
     ax_p.axvline(drift_block, color="k", linestyle=":", alpha=0.6, label="thermal drift step")
