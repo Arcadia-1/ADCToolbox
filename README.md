@@ -1,7 +1,7 @@
 # ADCToolbox
 
 [![CI](https://github.com/Arcadia-1/ADCToolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Arcadia-1/ADCToolbox/actions/workflows/ci.yml)
-[![Documentation](https://github.com/Arcadia-1/ADCToolbox/actions/workflows/docs.yml/badge.svg)](https://circuits-and-systems.tokenzhang.com/doc/)
+[![Interactive Classroom](https://img.shields.io/badge/Interactive-Classroom-2e7d32)](https://circuits-and-systems.tokenzhang.com/)
 [![PyPI version](https://badge.fury.io/py/adctoolbox.svg)](https://badge.fury.io/py/adctoolbox)
 [![PyPI Downloads](https://static.pepy.tech/personalized-badge/adctoolbox?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/adctoolbox)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/adctoolbox)](https://pypi.org/project/adctoolbox/)
@@ -102,7 +102,7 @@ See [Usage Examples](#usage-examples) section below for detailed code examples.
 | `07_conversions/` | 5 | Aliasing, dB/unit conversions, FoM, SNR, and NSD conversions |
 | `08_time_interleave/` | 2 | Time-interleaved ADC skew extraction, spur prediction, and foreground calibration |
 | `09_downsample/` | 1 | Subsample-only debug output and aliasing behavior |
-| `10_oversampling/` | 3 | Noise shaping, in-band filtering, NTF analysis, and OSR sweeps |
+| `10_oversampling/` | 5 | Noise shaping, in-band filtering, NTF analysis, OSR sweeps, and oversampled weight calibration |
 | `11_calibration/` | 6 | Dither mechanisms, joint calibration, fixed-point HDC and PN architecture controls |
 | `12_foreground/` | 4 | Supervised foreground correction: polynomial/MLP fits, excitation, SAR bit weights and combined errors |
 
@@ -253,13 +253,9 @@ MIT License
 
 🎛️ **[Interactive Illustrations](https://circuits-and-systems.tokenzhang.com/)** - The toolbox's models running in your browser, with the parameters in your hands
 
-📚 **[Full Documentation](https://circuits-and-systems.tokenzhang.com/doc/)** - Complete API reference, algorithm guides, and tutorials
-
-- **[Installation Guide](https://circuits-and-systems.tokenzhang.com/doc/installation)** - Getting started
-- **[Quick Start](https://circuits-and-systems.tokenzhang.com/doc/quickstart)** - First steps with examples
-- **[Algorithm Reference](https://circuits-and-systems.tokenzhang.com/doc/algorithms/)** - 15 detailed algorithm guides
-- **[API Documentation](https://circuits-and-systems.tokenzhang.com/doc/api/)** - Function signatures and parameters
-- **[Changelog](https://circuits-and-systems.tokenzhang.com/doc/changelog)** - Version history
+- **[Examples Index](python/src/adctoolbox/examples/README.md)** - Runnable scripts and theory guides (also available via `adctoolbox-get-examples`)
+- **[Bundled Codex Skill](python/src/adctoolbox/_bundled_skills/skills/adctoolbox-user-guide/SKILL.md)** - Install with `adctoolbox-install-skill --dest ~/.codex/skills`
+- **[Changelog](CHANGELOG.md)** - Version history
 
 ## Star History
 

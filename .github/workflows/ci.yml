@@ -4,17 +4,11 @@ on:
   pull_request:
     branches: [ main ]
     paths-ignore:
-      - 'python/docs/**'
       - '**.md'
-      - '**.rst'
-      - '.github/workflows/docs.yml'
   push:
     branches: [ main ]
     paths-ignore:
-      - 'python/docs/**'
       - '**.md'
-      - '**.rst'
-      - '.github/workflows/docs.yml'
 
 jobs:
   # The whole unit suite, on every platform the package is used on: a test that only holds on one of them should fail

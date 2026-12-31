@@ -17,24 +17,16 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/Arcadia-1/ADCToolbox"
-Documentation = "https://circuits-and-systems.tokenzhang.com/doc/"
+Documentation = "https://github.com/Arcadia-1/ADCToolbox#readme"
 Source = "https://github.com/Arcadia-1/ADCToolbox"
-Changelog = "https://circuits-and-systems.tokenzhang.com/doc/changelog"
+Changelog = "https://github.com/Arcadia-1/ADCToolbox/blob/main/CHANGELOG.md"
+"Interactive Classroom" = "https://circuits-and-systems.tokenzhang.com/"
 
 [project.scripts]
 adctoolbox-get-examples = "adctoolbox.cli:copy_examples"
 adctoolbox-install-skill = "adctoolbox.skill_cli:main"
 
 [project.optional-dependencies]
-docs = [
-    "sphinx>=7.0.0",
-    "sphinx-autodoc-typehints>=1.24.0",
-    "pydata-sphinx-theme>=0.16.0",
-    "sphinx-copybutton>=0.5.2",
-    "sphinx-design>=0.6.0",
-    "myst-parser>=2.0.0",
-    "sphinx-intl",
-]
 accel = [
     "numba>=0.59",
 ]

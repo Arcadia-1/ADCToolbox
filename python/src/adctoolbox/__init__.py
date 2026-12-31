@@ -44,7 +44,7 @@ Other Common Functions:
 >>> from adctoolbox import analyze_error_by_phase, compute_spectrum
 """
 
-__version__ = '0.9.3'
+__version__ = '0.9.4'
 
 # ======================================================================
 # Public API Registry
