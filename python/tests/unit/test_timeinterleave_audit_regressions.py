@@ -77,6 +77,70 @@ def test_predict_spurs_nyquist_offset_and_skew_carrier_attenuation():
     assert sp_sk[0]["dbc"] == pytest.approx(-spec_sk["metrics"]["sfdr_dbc"], abs=0.02)
 
 
+@pytest.mark.parametrize("phase", [0.0, -np.pi / 2, 0.37])
+@pytest.mark.parametrize("fin", [1.0 / 8, 3.0 / 8, 5.0 / 8])
+def test_predict_spurs_coherently_combines_folded_gain_skew_aliases(fin, phase):
+    # Issue #138: at resonant fin = p * fs/(2M), direct and conjugate-reflected
+    # gain/skew aliases collide in [0, fs/2] (including onto the carrier itself).
+    M, fs, N = 4, 1.0, 1024
+    gain = np.array([1.10, 0.90, 1.20, 0.80])
+    skew = np.array([0.0, 0.01, -0.005, 0.008]) / fs
+    params = {"gain": gain, "offset": np.zeros(M), "skew": skew, "A": 1.0}
+
+    spurs = predict_spurs(params, fs=fs, fin=fin, full_scale=1.0, phase=phase)
+    gs = [s for s in spurs if s["kind"] == "gain_skew"]
+
+    # Carrier frequency must NOT appear in gain_skew spurs, and remaining folded
+    # frequencies must be unique (1 combined spur at the complementary eighth).
+    f_car = fin % fs
+    f_car = f_car if f_car <= 0.5 * fs else fs - f_car
+    assert len(gs) == 1
+    assert abs(gs[0]["freq_hz"] - f_car) > 1e-9
+
+    # Exact verification against time-domain rFFT (both spur amplitude and dBc)
+    n = np.arange(N)
+    x = gain[n % M] * np.cos(2 * np.pi * fin * (n / fs + skew[n % M]) + phase)
+    spec = np.abs(np.fft.rfft(x)) / N
+    spec[1:-1] *= 2.0
+
+    b_car = int(round(f_car * N / fs))
+    b_spur = int(round(gs[0]["freq_hz"] * N / fs))
+    expected_car = spec[b_car]
+    expected_spur = spec[b_spur]
+    expected_dbc = 20 * np.log10(expected_spur / expected_car)
+
+    assert gs[0]["amp"] == pytest.approx(expected_spur, abs=1e-12)
+    assert gs[0]["dbc"] == pytest.approx(expected_dbc, abs=1e-10)
+
+
+def test_predict_spurs_nyquist_gain_skew_and_generic_frequency():
+    M, fs, N = 4, 1.0, 1024
+    gain = np.array([1.05, 0.95, 1.08, 0.92])
+    skew = np.array([0.0, 0.008, -0.004, 0.006]) / fs
+    params = {"gain": gain, "offset": np.zeros(M), "skew": skew, "A": 0.5}
+
+    # fin = fs/4 puts k=2 on carrier (fs/4), k=3 on DC (excluded), k=1 on Nyquist (fs/2)
+    spurs_q = predict_spurs(params, fs=fs, fin=0.25, full_scale=1.0, phase=0.2)
+    gs_q = [s for s in spurs_q if s["kind"] == "gain_skew"]
+    assert len(gs_q) == 1
+    assert gs_q[0]["freq_hz"] == pytest.approx(0.5)
+    n = np.arange(N)
+    x_q = 0.5 * gain[n % M] * np.cos(2 * np.pi * 0.25 * (n / fs + skew[n % M]) + 0.2)
+    spec_q = np.abs(np.fft.rfft(x_q)) / N
+    spec_q[1:-1] *= 2.0
+    # Nyquist bin in one-sided rfft is |X[N/2]| / N (real alternating sequence amp)
+    assert gs_q[0]["amp"] == pytest.approx(spec_q[N // 2], abs=1e-12)
+    expected_dbc = 20 * np.log10((spec_q[N // 2] * np.sqrt(2.0)) / spec_q[N // 4])
+    assert gs_q[0]["dbc"] == pytest.approx(expected_dbc, abs=1e-10)
+
+    # Generic frequency: all M-1 gain_skew spurs distinct and phase-invariant
+    fin_gen = 37.0 / N
+    s0 = [s for s in predict_spurs(params, fs=fs, fin=fin_gen, phase=0.0) if s["kind"] == "gain_skew"]
+    s1 = [s for s in predict_spurs(params, fs=fs, fin=fin_gen, phase=1.23) if s["kind"] == "gain_skew"]
+    assert len(s0) == M - 1
+    np.testing.assert_allclose([s["amp"] for s in s0], [s["amp"] for s in s1], atol=1e-14)
+
+
 def test_calibrate_foreground_exact_fft_at_large_skew_and_validates_gain():
     # Large skew (0.55 samples) previously caused Richardson iteration to diverge
     n = 1024
