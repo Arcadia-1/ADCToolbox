@@ -3,6 +3,156 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
+def _pair_outlier_mask_for_lag(
+    data_centered: np.ndarray,
+    lag: int,
+    threshold: float,
+) -> tuple[np.ndarray | None, float]:
+    """Flag outlier pairs (x[n], x[n+lag]) using an invariant shifted-ellipse model.
+
+    For any sinusoidal trajectory x[n] = A*cos(w*n + phi) + dc and any non-degenerate
+    lag d (sin(w*d) != 0), rotated coordinates p = (u + v)/2 and q = (u - v)/2 satisfy
+    (p - dc_res)^2 / ra^2 + q^2 / rb^2 = 1 identically, regardless of lag angle or
+    unknown DC offset. Returns (mask, relative_thickness) or (None, inf) if degenerate.
+    """
+    u = data_centered[:-lag]
+    v = data_centered[lag:]
+    n_p = len(u)
+    if n_p < 5:
+        return None, float("inf")
+
+    p = 0.5 * (u + v)
+    q = 0.5 * (u - v)
+    p2 = p * p
+    q2 = q * q
+
+    mad_p2 = float(np.median(np.abs(p2 - np.median(p2))))
+    mad_q2 = float(np.median(np.abs(q2 - np.median(q2))))
+    discrete_degenerate = (
+        mad_p2 <= 1e-10 * max(float(np.median(p2)), 1e-12)
+        or mad_q2 <= 1e-10 * max(float(np.median(q2)), 1e-12)
+    )
+
+    fitted = False
+    r = None
+    if not discrete_degenerate:
+        scale_p = max(float(np.median(np.abs(p))) * 1.4826, 1e-12)
+        scale_q = max(float(np.median(np.abs(q))) * 1.4826, 1e-12)
+        d_raw = (p / scale_p) ** 2 + (q / scale_q) ** 2
+        keep = d_raw <= np.percentile(d_raw, 85.0) * 1.2 + 1e-12
+        if np.sum(keep) < 4:
+            keep = np.ones(n_p, dtype=bool)
+
+        # Solve p^2 = (2*dc)*p + (-ra^2/rb^2)*q^2 + (ra^2 - dc^2)*1 via 2-pass trimmed LS
+        X = np.column_stack([p, q2, np.ones(n_p)])
+        for _ in range(2):
+            w, _, rank, _ = np.linalg.lstsq(X[keep], p2[keep], rcond=None)
+            if rank < 3 or w[1] >= 0.0:
+                fitted = False
+                break
+            dc = 0.5 * w[0]
+            ra2 = w[2] + dc * dc
+            rb2 = ra2 / (-w[1])
+            if ra2 <= 1e-24 or rb2 <= 1e-24:
+                fitted = False
+                break
+            if min(ra2, rb2) / max(ra2, rb2) < 0.04:
+                fitted = False
+                break
+            r = np.sqrt((p - dc) ** 2 / ra2 + q2 / rb2)
+            r_med = float(np.median(r))
+            dev = np.abs(r - r_med)
+            keep = dev <= np.percentile(dev, 85.0) * 1.2 + 1e-12
+            fitted = True
+            if np.sum(keep) < 4:
+                break
+
+    if not fitted:
+        # Fallback for discrete-phase circles (e.g. exact f = 0.25 where p^2, q^2
+        # are constant on clean points) or non-elliptical constant-radius rings.
+        r = np.sqrt(u * u + v * v)
+        r_med = float(np.median(r))
+        if r_med <= 1e-12:
+            return None, float("inf")
+        dev = np.abs(r - r_med)
+        r_sig = max(float(np.median(dev)) * 1.4826, 1e-12)
+        if r_sig / r_med > 0.2:
+            return None, float("inf")
+        return dev > (threshold * r_sig), float(r_sig / r_med)
+
+    r_med = float(np.median(r))
+    dev = np.abs(r - r_med)
+    r_sig = max(float(np.median(dev)) * 1.4826, 1e-12)
+    return dev > (threshold * r_sig), float(r_sig / max(r_med, 1e-12))
+
+
+def _attribute_sample_outliers(
+    data: np.ndarray,
+    primary_lag: int,
+    threshold: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return (primary_pair_mask, sample_outlier_mask) via multi-lag consensus.
+
+    A single lag k cannot uniquely distinguish a true glitch at sample m from
+    two glitches spaced by 2k (whose pair flags overlap at the clean midpoint
+    m) or boundary glitches suppressed by a glitch at distance 2k. Evaluating
+    up to 5 well-conditioned lags and taking a strict majority vote across all
+    in-bounds partners of each sample m eliminates midpoint ghosts and boundary
+    dropouts while remaining exact for isolated glitches and closely spaced
+    bursts (spacing 1, k, 2k, endpoints).
+    """
+    N = len(data)
+    data_centered = data - float(np.median(data))
+
+    cand_lags = [primary_lag]
+    for step in (1, 2, 3, -1, -2, 2 * primary_lag - 1, 2 * primary_lag + 1,
+                 3 * primary_lag, 5 * primary_lag, 7 * primary_lag):
+        d = primary_lag + step if abs(step) <= 3 else step
+        if 1 <= d < N and d not in cand_lags:
+            cand_lags.append(d)
+    for d in range(1, min(N, 64)):
+        if d not in cand_lags:
+            cand_lags.append(d)
+
+    scored: list[tuple[float, int, np.ndarray]] = []
+    primary_mask: np.ndarray | None = None
+    for d in cand_lags:
+        mask_d, rel_sig = _pair_outlier_mask_for_lag(data_centered, d, threshold)
+        if d == primary_lag and mask_d is not None:
+            primary_mask = mask_d
+        if mask_d is not None:
+            scored.append((rel_sig, d, mask_d))
+        if len(scored) >= 12:
+            break
+
+    if primary_mask is None:
+        xc = data[:-primary_lag] - np.mean(data[:-primary_lag])
+        yc = data[primary_lag:] - np.mean(data[primary_lag:])
+        radius = np.sqrt(xc**2 + yc**2)
+        dev = np.abs(radius - np.median(radius))
+        r_sig = max(float(np.median(dev)) * 1.4826, 1e-12)
+        primary_mask = dev > (threshold * r_sig)
+
+    if not scored:
+        return primary_mask, np.zeros(N, dtype=bool)
+
+    scored.sort(key=lambda item: (round(item[0], 4), item[1]))
+    chosen = scored[:5]
+
+    votes = np.zeros(N, dtype=int)
+    trials = np.zeros(N, dtype=int)
+    for _, d, mask_d in chosen:
+        n_p = len(mask_d)
+        m_int = mask_d.astype(int)
+        votes[:n_p] += m_int
+        trials[:n_p] += 1
+        votes[d:] += m_int
+        trials[d:] += 1
+
+    sample_mask = (trials > 0) & (votes * 2 > trials)
+    return primary_mask, sample_mask
+
+
 def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshold=4.0, ax=None, title=None, create_plot: bool = True):
     """
     PhaseScope: Visualize ADC data in phase space to detect anomalies.
@@ -101,52 +251,9 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
     sample_outlier_mask = np.zeros(N, dtype=bool)
 
     if detect_outliers:
-        # Center data to origin
-        xc = x_vec - np.mean(x_vec)
-        yc = y_vec - np.mean(y_vec)
-
-        # Calculate radius from center
-        radius = np.sqrt(xc**2 + yc**2)
-
-        # Robust statistics using MAD (Median Absolute Deviation)
-        # MAD is immune to outliers, unlike std which is pulled by large sparkle codes
-        r_median = np.median(radius)
-        deviation = np.abs(radius - r_median)
-        mad = np.median(deviation)
-
-        # Convert MAD to sigma-equivalent (1.4826 is the consistency constant for normal distribution)
-        r_sigma_robust = mad * 1.4826
-
-        # Prevent division by zero for perfect signals
-        if r_sigma_robust < 1e-12:
-            r_sigma_robust = 1e-12
-
-        # Flag points far from the "donut" ring
-        outlier_mask = deviation > (threshold * r_sigma_robust)
-
-        # A single glitch at sample m corrupts BOTH pair (m-k, m) and pair (m, m+k).
-        # Map pair flags back to true sample indices so each isolated glitch is
-        # reported once (at m) rather than twice (at m and m+k).
-        n_pairs = len(outlier_mask)
-        if n_pairs > 0:
-            # Interior samples [k, N-k): appear as y in pair m-k and x in pair m
-            if N > 2 * k:
-                sample_outlier_mask[k : N - k] = outlier_mask[: N - 2 * k] & outlier_mask[k:]
-            # Leading samples [0, min(k, n_pairs)): appear only as x in pair m
-            lead = min(k, n_pairs)
-            sample_outlier_mask[:lead] = outlier_mask[:lead] & ~np.concatenate(
-                (outlier_mask[k : k + lead], np.zeros(max(0, lead - max(0, n_pairs - k)), dtype=bool))
-            )
-            # Trailing samples [max(k, N-k), N): appear only as y in pair m-k
-            trail_start = max(k, N - k)
-            trail_len = N - trail_start
-            if trail_len > 0:
-                prev_pair = np.zeros(trail_len, dtype=bool)
-                for idx_t in range(trail_len):
-                    m_idx = trail_start + idx_t
-                    if m_idx - 2 * k >= 0:
-                        prev_pair[idx_t] = outlier_mask[m_idx - 2 * k]
-                sample_outlier_mask[trail_start:] = outlier_mask[trail_start - k :] & ~prev_pair
+        outlier_mask, sample_outlier_mask = _attribute_sample_outliers(
+            data, primary_lag=k, threshold=threshold
+        )
 
     outlier_indices = np.flatnonzero(sample_outlier_mask)
 
@@ -171,10 +278,16 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
             ax.scatter(x_vec[outlier_mask], y_vec[outlier_mask],
                        s=20, c='red', marker='x', label='Anomalies', linewidth=1.5, zorder=10)
 
-            # Annotate the first few outliers
-            for i in range(min(3, len(outlier_indices))):
-                idx = outlier_indices[i]
-                ax.annotate(f'idx:{idx}', (x_vec[outlier_mask][i], y_vec[outlier_mask][i]),
+            # Annotate the first few detected outlier samples at their actual pair point
+            n_pairs = len(x_vec)
+            for idx in outlier_indices[:3]:
+                if idx < n_pairs and outlier_mask[idx]:
+                    pair_idx = int(idx)
+                elif idx >= k and (idx - k) < n_pairs and outlier_mask[idx - k]:
+                    pair_idx = int(idx - k)
+                else:
+                    pair_idx = int(min(idx, n_pairs - 1))
+                ax.annotate(f'idx:{idx}', (x_vec[pair_idx], y_vec[pair_idx]),
                             fontsize=8, xytext=(5, 5), textcoords='offset points')
 
         # Formatting

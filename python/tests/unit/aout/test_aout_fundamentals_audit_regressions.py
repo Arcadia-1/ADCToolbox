@@ -238,6 +238,48 @@ def test_phase_plane_fixes_eiv_lag_glitch_and_create_plot_false():
         analyze_phase_plane(s_gl, lag=0, create_plot=False)
 
 
+@pytest.mark.parametrize(
+    "positions,amps",
+    [
+        ([50], [0.5]),
+        ([0], [0.5]),
+        ([191], [0.5]),
+        ([2, 14], [0.5, 0.5]),          # leading + 2k (previously dropped 2, invented 8)
+        ([50, 62], [0.5, 0.5]),         # interior + 2k (previously invented midpoint 56)
+        ([50, 56], [0.5, 0.5]),         # interior + k same sign
+        ([50, 56], [0.5, -0.5]),        # interior + k opposite sign
+        ([177, 189], [0.5, 0.5]),       # trailing - 2k + trailing
+        ([1, 3], [0.5, 0.5]),           # both in leading boundary
+        ([188, 190], [0.5, 0.5]),       # both in trailing boundary
+        ([2, 189], [0.5, 0.5]),         # leading + trailing simultaneously
+        ([50, 51, 52], [0.5, -0.4, 0.6]),  # adjacent glitch burst
+    ],
+)
+def test_analyze_phase_plane_multi_glitch_attribution_no_ghosts_or_drops(positions, amps):
+    # Issue #142: overlapping glitches spaced by k or 2k or near endpoints must
+    # preserve every injected sample index without inventing ghost midpoints.
+    N = 192
+    n = np.arange(N)
+    x = np.sin(2 * np.pi * n / 24)
+    for p, a in zip(positions, amps):
+        x[p] += a
+    res = analyze_phase_plane(x, lag=6, detect_outliers=True, create_plot=False)
+    np.testing.assert_array_equal(res["outliers"], positions)
+
+
+def test_analyze_phase_plane_annotations_match_outlier_sample_coordinates():
+    N = 192
+    x = np.sin(2 * np.pi * np.arange(N) / 24)
+    x[189] += 0.5  # trailing sample >= N - lag
+    fig, ax = plt.subplots()
+    res = analyze_phase_plane(x, lag=6, detect_outliers=True, ax=ax, create_plot=True)
+    np.testing.assert_array_equal(res["outliers"], [189])
+    ann = [t for t in ax.texts if t.get_text() == "idx:189"]
+    assert len(ann) == 1
+    assert ann[0].xy == pytest.approx((x[183], x[189]))
+    plt.close(fig)
+
+
 def test_analyze_error_autocorr_residual_mode_and_max_lag_guard():
     err = 0.01 * np.sin(2 * np.pi * 0.1 * np.arange(1024)) + 1e-3 * np.random.default_rng(0).standard_normal(1024)
     res = analyze_error_autocorr(err, max_lag=10, normalize=True, input_kind="residual", create_plot=False)
