@@ -1,6 +1,7 @@
 %% Run analog output (aout) unit tests
 
 run_tomdec
+run_tomdec_aliasing
 run_plotspec
 run_plotspec_averaged_noise
 run_plotspec_dynamic_metric_masks

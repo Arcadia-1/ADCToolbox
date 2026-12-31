@@ -66,58 +66,86 @@ function [sine, err, har, oth, freq] = tomdec(sig, varargin)
     freq = p.Results.freq;
     order = round(p.Results.order);
     disp = p.Results.disp;
+    freqProvided = ~ismember('freq', p.UsingDefaults);
 
     % Ensure sig is a column vector
-    S = size(sig);
-    if(S(1) < S(2))
-        sig = sig';
+    sig = sig(:);
+    N = length(sig);
+
+    % Auto-detect frequency if not explicitly provided
+    if ~freqProvided
+        freq = findfreq(sig);
     end
 
-    % Auto-detect frequency if not provided
-    if(freq <= 0)
-       freq = findfreq(sig);
-    end
+    % Time column vector
+    t = (0:(N - 1))';
 
-    % Time vector
-    t = 0:(length(sig)-1);
+    % Fit harmonics up to specified order, folding discrete-time frequencies into
+    % [0, 0.5] and skipping aliased/degenerate columns so the active design
+    % matrix stays full column rank.
+    SI = zeros(N, order);
+    SQ = zeros(N, order);
+    activeCols = false(1, 1 + 2 * order);
+    activeCols(1) = true;  % DC column
+    freqTol = 1e-9;
+    seenFreqs = 0.0;
+    aliasedHarmonics = [];
 
-
-    % Fit all harmonics up to specified order
-    SI = zeros([length(sig),order]);
-    SQ = zeros([length(sig),order]);
     for ii = 1:order
-      SI(:,ii) = cos(t*freq*ii*2*pi);  % Cosine basis for harmonic ii
-      SQ(:,ii) = sin(t*freq*ii*2*pi);  % Sine basis for harmonic ii
+        SI(:, ii) = cos(2 * pi * freq * ii * t);
+        SQ(:, ii) = sin(2 * pi * freq * ii * t);
+
+        fMod = mod(ii * freq, 1.0);
+        fFold = min(fMod, 1.0 - fMod);
+        if any(abs(seenFreqs - fFold) < freqTol)
+            aliasedHarmonics(end + 1) = ii; %#ok<AGROW>
+        else
+            seenFreqs(end + 1) = fFold; %#ok<AGROW>
+            activeCols(1 + ii) = true;  % Cosine basis for harmonic ii
+            % At exact DC or Nyquist, sin(2*pi*fFold*t) == 0 identically.
+            if (fFold >= freqTol) && (abs(fFold - 0.5) >= freqTol)
+                activeCols(1 + order + ii) = true;  % Sine basis for harmonic ii
+            end
+        end
     end
 
-    % Solve for weights of all harmonics
-    W = linsolve([ones(length(sig),1),SI,SQ],sig);
+    if ~isempty(aliasedHarmonics)
+        warning('tomdec:aliasedHarmonics', ...
+            ['Harmonic order(s) [%s] alias onto DC or a lower-order harmonic at freq=%.6g; ' ...
+             'skipping redundant basis columns so each identifiable discrete frequency is fitted once.'], ...
+            num2str(aliasedHarmonics), freq);
+    end
+
+    % Solve full-column-rank least-squares system on active basis columns
+    A_full = [ones(N, 1), SI, SQ];
+    W = zeros(1 + 2 * order, 1);
+    W(activeCols) = A_full(:, activeCols) \ sig;
 
     % DC offset
     DC = W(1);
 
     % Reconstructed fundamental (including DC)
-    sine = DC + SI(:,1)*W(2) + SQ(:,1)*W(2+order);
+    sine = DC + SI(:, 1) * W(2) + SQ(:, 1) * W(2 + order);
 
-    % Reconstructed signal with all harmonics
-    signal_all = DC + [SI,SQ] * W(2:end);
+    % Reconstructed signal with all identifiable harmonics
+    signal_all = A_full * W;
 
     % Compute error components
     err = sig - sine;          % Total error (all non-fundamental)
 
-    har = signal_all - sine;   % Harmonic distortion (2nd through nth harmonics)
+    har = signal_all - sine;   % Harmonic distortion (2nd through nth identifiable harmonics)
 
     oth = sig - signal_all;    % Other errors (not captured by harmonics)
     
     % Display results if requested
     if(disp)
-        N = length(sig);
-
         % Find max error location
         [~, idx_max] = max(abs(err));
 
-        % Calculate samples per cycle (consider aliasing)
-        if freq > 0.25
+        % Calculate samples per cycle (consider aliasing and DC/Nyquist edges)
+        if freq <= 1e-12 || abs(freq - 0.5) <= 1e-12
+            spc = 50;
+        elseif freq > 0.25
             spc = round(1 / (0.5 - freq));
         else
             spc = round(1 / freq);
@@ -132,6 +160,7 @@ function [sine, err, har, oth, freq] = tomdec(sig, varargin)
         % Extend ylim downward to push signal to upper half
         sig_min = min(sig); sig_max = max(sig);
         sig_range = sig_max - sig_min;
+        if sig_range == 0, sig_range = 1; end
         ylim([sig_min - sig_range * 1.1, sig_max + sig_range * 0.1]);
         hold off;
 
@@ -154,6 +183,7 @@ function [sine, err, har, oth, freq] = tomdec(sig, varargin)
         ylabel('Error');
         % Extend ylim upward to push errors to lower half
         err_range = err_max - err_min;
+        if err_range == 0, err_range = 1; end
         ylim([err_min - err_range * 0.1, err_max + err_range * 1.1]);
 
         % Set x-axis to show 3 cycles centered at max error
