@@ -163,12 +163,43 @@ def test_bidwa_strict_alternation_and_rdwa_first_order_shaping():
         ], dtype=np.int8),
     )
 
-    # RDWA with per-pattern pointers keeps cumulative usage spread <= pattern_count
-    rng = np.random.default_rng(7)
-    codes = rng.integers(1, 16, size=4096)
-    sel_rdwa = dem_select(codes, 16, method="rdwa", period=16, pattern_count=8, seed=11)
+    # Issue #152: RDWA with default parameters (period=16, pattern_count=8) must
+    # maintain global cumulative usage spread <= 1 AND preserve 1st-order
+    # mismatch-shaping slope (~-30 dB/dec integrated in-band power, >= 20 dB/dec).
+    n_long, m = 1 << 16, 8
+    idx = np.arange(n_long)
+    rng_c = np.random.default_rng(7)
+    codes_sine = np.clip(
+        np.rint(m / 2 * (1 + 0.8 * np.sin(2 * np.pi * 3.0 * idx / n_long)) + 0.3 * rng_c.standard_normal(n_long)),
+        0,
+        m,
+    ).astype(int)
+    w = 1.0 + 0.02 * np.random.default_rng(11).standard_normal(m)
+    w = w - w.mean() + 1.0
+
+    sel_rdwa = dem_select(codes_sine, m, method="rdwa", period=16, pattern_count=8, seed=1)
     cum = np.cumsum(sel_rdwa, axis=0)
-    assert np.max(cum.max(axis=1) - cum.min(axis=1)) <= 8
+    assert np.max(cum.max(axis=1) - cum.min(axis=1)) <= 1
+
+    # Verify true 1st-order shaping slope between OSR=32 and OSR=512
+    err_rdwa = dac_mismatch_output(sel_rdwa, w)["mismatch_error"]
+    win = np.hanning(n_long)
+    spec = np.abs(np.fft.rfft(err_rdwa * win)) ** 2
+    total_ac = float(np.sum(spec[1:]))
+    ib_32 = 10.0 * np.log10(float(np.sum(spec[1 : max(2, n_long // (2 * 32))])) / total_ac)
+    ib_128 = 10.0 * np.log10(float(np.sum(spec[1 : max(2, n_long // (2 * 128))])) / total_ac)
+    ib_512 = 10.0 * np.log10(float(np.sum(spec[1 : max(2, n_long // (2 * 512))])) / total_ac)
+    slope_db_per_dec = (ib_32 - ib_512) / np.log10(512.0 / 32.0)
+    assert slope_db_per_dec > 25.0, f"RDWA lost 1st-order shaping: slope={slope_db_per_dec:.1f} dB/dec"
+    assert ib_128 < -45.0, f"RDWA OSR=128 in-band mismatch too high: {ib_128:.2f} dB"
+
+    # pattern_count=1 reduces bit-for-bit to DWA under that single permutation
+    sel_p1 = dem_select(codes_sine[:512], m, method="rdwa", period=16, pattern_count=1, seed=9)
+    perm0 = np.random.default_rng(9).permutation(m)
+    sel_dwa = dem_select(codes_sine[:512], m, method="dwa")
+    expected_p1 = np.zeros_like(sel_dwa)
+    expected_p1[:, perm0] = sel_dwa
+    np.testing.assert_array_equal(sel_p1, expected_p1)
 
     # Empty codes in RDWA must not advance caller's RNG state
     rng_a = np.random.default_rng(123)
