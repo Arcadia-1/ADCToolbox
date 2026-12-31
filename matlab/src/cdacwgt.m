@@ -50,9 +50,9 @@ function [weight, ctot] = cdacwgt(cd, cb, cp)
 %     [weight, ctot] = cdacwgt(cd, cb, cp)
 %     % Returns: weight = [0.5333 0.2667 0.1333 0.0667], ctot = 15
 %
-%     % 6-bit CDAC with 3+3 binary-weighted segments
+%     % 6-bit CDAC with two 3-bit binary-weighted segments and a single bridge cap
 %     cd = [4 2 1   4 2 1];     % Two 3-bit segments [MSB ... LSB]
-%     cb = [0 4 0 8/7 0 0];   % Bridge cap between segments
+%     cb = [0 0 0 8/7 0 0];     % Single bridge cap between bit 3 and bit 4
 %     cp = [0 0 0   0 0 1];     % cp=1 at the LSB to refine the weight
 %     [weight, ctot] = cdacwgt(cd, cb, cp)
 %     % Returns: weight = [0.5000 0.2500 0.1250 0.0625 0.0312 0.0156]
@@ -60,7 +60,8 @@ function [weight, ctot] = cdacwgt(cd, cb, cp)
 %
 %   Notes:
 %     - Input bits must be ordered from MSB to LSB
-%     - Bridge capacitor cb(i) = 0 means bit i is in same segment as bit i+1
+%     - Bridge capacitor cb(i) sits on the MSB side of bit i (between bit i
+%       and bit i-1); cb(i) = 0 means bit i is in the same segment as bit i-1
 %     - Bridge capacitor cb(i) > 0 creates capacitive divider between segments
 %     - Output capacitance ctot is useful for analyzing noise and loading effects
 %

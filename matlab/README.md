@@ -546,12 +546,12 @@ cp = [0 0 0 0];
 [weight, ctot] = cdacwgt(cd, cb, cp);
 % Returns: weight = [0.5333 0.2667 0.1333 0.0667], ctot = 15
 
-% 6-bit CDAC with 3+3 segments
+% 6-bit CDAC with 3+3 segments and a single bridge cap
 cd = [4 2 1  4 2 1];
-cb = [0 4 0  8/7 0 0];  % Bridge between segments
+cb = [0 0 0  8/7 0 0];  % Single bridge cap between segments
 cp = [0 0 0  0 0 1];
 [weight, ctot] = cdacwgt(cd, cb, cp);
-% Returns: weight = [0.5000 0.2500 0.1250 0.0625 0.0312 0.0156]
+% Returns: weight = [0.5000 0.2500 0.1250 0.0625 0.0312 0.0156], ctot = 8
 ```
 
 ### plotwgt
