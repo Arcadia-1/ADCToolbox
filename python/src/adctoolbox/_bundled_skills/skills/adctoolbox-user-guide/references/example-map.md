@@ -68,6 +68,16 @@ current packaged examples under `python/src/adctoolbox/examples/`.
 - Oversampled calibration stopband depth, tone placement limits, and in-band
   conditioning diagnostics:
   `10_oversampling/exp_o05_oversampling_calibration_limits_and_diagnostics.py`
+- Multi-bit Delta-Sigma DEM / DWA mismatch shaping vs. oversampled digital
+  weight calibration:
+  `10_oversampling/exp_o06_dwa_dem_vs_calibration.py`
+- TI-ADC background offset, gain, and timing-skew tracking:
+  `08_time_interleave/exp_ti02_autocorr_background_skew_calibration.py`,
+  `08_time_interleave/exp_ti03_background_ti_calibration.py`
+- Zero-reference histogram INL-LUT calibration (smooth vs. segmented MSB jumps):
+  `12_foreground/exp_cal12_inl_lut_calibration.py`
+- Blind Split-ADC background bit-weight calibration (RLS vs. NLMS, wideband):
+  `11_calibration/exp_cal13_split_adc_background.py`
 - NTF theory and performance-vs-OSR sweep:
   `10_oversampling/exp_o03_ntfperf_perfosr.py`
 

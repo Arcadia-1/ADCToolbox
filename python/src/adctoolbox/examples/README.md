@@ -119,7 +119,8 @@ python 05_debug_digital/exp_d02_cal_weight_sine.py
 | File | Topic |
 |---|---|
 | `exp_ti01_compare_skew_methods.py` | Timing-skew extraction methods |
-| `exp_ti02_autocorr_background_skew_calibration.py` | Autocorrelation-based background skew calibration |
+| `exp_ti02_autocorr_background_skew_calibration.py` | Autocorrelation-based background skew calibration (VDL steering) |
+| `exp_ti03_background_ti_calibration.py` | Joint background offset, gain, and timing-skew tracking under multitone input |
 
 ### `09_downsample/` - subsample debug output
 
@@ -136,11 +137,13 @@ python 05_debug_digital/exp_d02_cal_weight_sine.py
 | `exp_o03_ntfperf_perfosr.py` | NTF theory and performance-vs-OSR sweep |
 | `exp_o04_inband_weight_calibration.py` | Full-band vs in-band weight calibration on a noise-shaping SAR |
 | `exp_o05_oversampling_calibration_limits_and_diagnostics.py` | Stopband depth, tone placement limits, in-band conditioning diagnostics, and auto-frequency robustness |
+| `exp_o06_dwa_dem_vs_calibration.py` | Closed-loop 2nd-order DSM: DWA / Bi-DWA / FILO-DWA mismatch shaping vs. oversampled digital weight calibration |
 
-### `11_calibration/` - Dither calibration examples
+### `11_calibration/` - background calibration examples
 
-Start with [DITHER_GUIDE.md](11_calibration/DITHER_GUIDE.md) for injection nodes,
-observable statistics, correction paths and model limitations.
+Covers PN-dither background calibration (`exp_cal01`–`exp_cal09`; start with
+[DITHER_GUIDE.md](11_calibration/DITHER_GUIDE.md)) and blind Split-ADC
+background bit-weight calibration (`exp_cal13`).
 
 | File | Topic |
 |---|---|
@@ -150,15 +153,18 @@ observable statistics, correction paths and model limitations.
 | `exp_cal07_joint_convergence.py` | Sample budget, finite correlation and estimator coupling |
 | `exp_cal08_hdc_fixed.py` | Three-PN HDC, fixed arithmetic and joint memory/DAC extensions |
 | `exp_cal09_pn_architectures.py` | Pipeline, paired SAR, TI timing and Delta-sigma controls |
+| `exp_cal13_split_adc_background.py` | Blind Split-ADC background bit-weight calibration (RLS vs. NLMS) under wideband input |
 
 Historical experiment numbers are retained. `hdc_small_signal.py` and
 `hdc_correlation.py` provide offset/amplitude and correlation diagnostics.
 `dither_gain.py` re-exports the public `DitherGainTracker`; the other
 calibrators in this directory are example-only interfaces.
 
-### `12_foreground/` - supervised foreground correction
+### `12_foreground/` - foreground calibration (INL-LUT and supervised models)
 
-The packaged examples cover polynomial/MLP fitting, frozen inference, original
-repository error models, SNDR/SFDR comparisons and combined bit-weight/nonlinearity
-correction. Read their README and theory before choosing reference captures or
-interpreting learned parameters. The original experiment numbers are retained.
+The packaged examples cover zero-reference histogram INL-LUT correction
+(`exp_cal12_inl_lut_calibration.py`), polynomial/MLP fitting, frozen inference,
+original repository error models, SNDR/SFDR comparisons and combined
+bit-weight/nonlinearity correction. Read their README and theory before choosing
+reference captures or interpreting learned parameters. The original experiment
+numbers are retained.

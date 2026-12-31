@@ -1,10 +1,13 @@
-# Dither calibration simulation examples
+# Background calibration simulation examples
 
-Start with [DITHER_GUIDE.md](DITHER_GUIDE.md): it maps
-ADC architecture to physical injection, observable moments, correction and
-failure conditions, and separates published mechanisms from our model extensions.
+Start with [DITHER_GUIDE.md](DITHER_GUIDE.md) for the PN-dither experiments
+(`exp_cal01`–`exp_cal09`): it maps ADC architecture to physical injection,
+observable moments, correction and failure conditions, and separates published
+mechanisms from our model extensions. `exp_cal13_split_adc_background.py`
+demonstrates blind Split-ADC background bit-weight calibration (`SplitADCCalibrator`)
+without PN injection or sine training.
 
-Six experiments are available:
+Seven experiments are available:
 
 - `exp_cal01_dither_background.py`: minimal gain-only calibration, continuous
   drift, step tracking and probe-amplitude diagnostics (documented below).
@@ -30,6 +33,9 @@ Six experiments are available:
 - `exp_cal09_pn_architectures.py`: common three-PN construction across Pipeline
   placement controls, redundant SAR paired weight calibration, TI timing
   observability and Delta-sigma transfer-aware subtraction. See DITHER_GUIDE.md.
+- `exp_cal13_split_adc_background.py`: blind Split-ADC background bit-weight
+  calibration (`SplitADCCalibrator`, RLS vs. per-sample NLMS) under wideband
+  non-sinusoidal excitation with a mid-run MSB thermal drift step.
 
 `exp_cal01_dither_background.py` models foreground and background interstage
 gain calibration entirely in software. It is a minimal two-stage Pipeline
@@ -44,20 +50,17 @@ The frozen sine-fit baseline is retained as a control for Dither tracking.
 
 ## Run
 
-Every `exp_cal*.py` script in this directory runs directly with zero arguments
-using a fast single-seed default and refreshes its default `output/<name>/`
-directory:
+Every `exp_cal*.py` script in this directory runs directly with zero arguments.
+The PN-dither research scripts (`exp_cal01`–`exp_cal09`) use a fast single-seed
+default that refreshes `output/<name>/` and accept `--full` (for full multi-seed
+sweeps) and an explicit `--output DIR` (immutable archival runs where existing
+non-empty directories are never overwritten); `exp_cal13_split_adc_background.py`
+is a fast standalone zero-arg script saving to `output/exp_cal13_split_adc_background.png`:
 
 ```bash
 python 11_calibration/exp_cal01_dither_background.py
-```
-
-Pass `--full` for the full multi-seed research sweeps, and pass an explicit
-`--output DIR` for immutable archival runs (existing non-empty directories are
-never overwritten when `--output` is supplied):
-
-```bash
 python 11_calibration/exp_cal01_dither_background.py --full --output output/dither_full
+python 11_calibration/exp_cal13_split_adc_background.py
 ```
 
 Figures, per-block CSV trajectories, configuration/source hashes, foreground

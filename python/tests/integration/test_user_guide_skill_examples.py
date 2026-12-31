@@ -91,6 +91,66 @@ def test_dither_quickref_public_calls():
     fixed_roles.process(backend, pn_signs, stage_code, None, backend_rails)
 
 
+def test_new_calibration_and_dem_quickref_calls():
+    """Exercise the INL-LUT, Split-ADC, DEM/DWA, and TI-background quickref APIs."""
+    from pathlib import Path
+    import adctoolbox
+    from adctoolbox import (
+        TIBackgroundCalibrator,
+        SplitADCCalibrator,
+        apply_inl_lut,
+        calibrate_weight_split_adc,
+        dac_mismatch_output,
+        dem_select,
+        dwa_select,
+        estimate_skew_direction_mad,
+        estimate_skew_msd,
+        fit_inl_lut,
+        sar_convert,
+        sar_ideal_weights,
+    )
+
+    # 1. INL-LUT
+    lut = fit_inl_lut(inl=[0.0, 0.2, -0.1, 0.0], code=[0, 1, 2, 3], mode="full")
+    applied = apply_inl_lut(np.array([0, 1, 2, 3]), lut)
+    assert applied["calibrated_codes"].shape == (4,)
+
+    # 2. Split-ADC
+    w_nom = sar_ideal_weights(6, redundant_bit=1)
+    rng = np.random.default_rng(7)
+    x = rng.uniform(-0.8, 0.8, size=256)
+    ba = sar_convert(x + 0.03, w_nom, quant_range=(-1.0, 1.0))
+    bb = sar_convert(x - 0.03, w_nom, quant_range=(-1.0, 1.0))
+    batch = calibrate_weight_split_adc(ba, bb, w_nom)
+    assert batch["weights_a"].shape == w_nom.shape
+    tracker = SplitADCCalibrator(w_nom, method="rls")
+    assert tracker.process(ba, bb)["calibrated_signal"].shape == (256,)
+
+    # 3. DEM / DWA
+    codes = rng.integers(0, 9, size=64)
+    sel = dwa_select(codes, 8)
+    assert sel.shape == (64, 8)
+    assert np.array_equal(sel, dem_select(codes, 8, method="dwa"))
+    assert dac_mismatch_output(sel, sigma=0.01, seed=1)["output"].shape == (64,)
+
+    # 4. TI background
+    ti_x = 0.5 * np.sin(2.0 * np.pi * 0.13 * np.arange(256))
+    assert estimate_skew_direction_mad(ti_x, 4)["skew_sign"].shape == (4,)
+    assert estimate_skew_msd(ti_x, 4, fs=1e9)["skew"].shape == (4,)
+    ti_cal = TIBackgroundCalibrator(M=4, fs=1e9)
+    assert ti_cal.process(ti_x)["calibrated_signal"].shape == (256,)
+
+    # Verify packaged example files referenced in example-map.md exist
+    ex_root = Path(adctoolbox.__file__).resolve().parent / "examples"
+    for rel in (
+        "08_time_interleave/exp_ti03_background_ti_calibration.py",
+        "10_oversampling/exp_o06_dwa_dem_vs_calibration.py",
+        "11_calibration/exp_cal13_split_adc_background.py",
+        "12_foreground/exp_cal12_inl_lut_calibration.py",
+    ):
+        assert (ex_root / rel).is_file()
+
+
 # ----------------------------------------------------------------------
 # Shared fixture — a small synthetic dout/aout pair used by most tests
 # ----------------------------------------------------------------------

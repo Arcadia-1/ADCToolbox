@@ -20,6 +20,9 @@ Public API
 - :func:`predict_spurs`                                             — predict TI spurs from params
 - :func:`fractional_delay_fft`    / :func:`fractional_delay_farrow` — DSP primitives
 - :func:`calibrate_foreground`                                      — apply offset/gain/skew correction
+- :func:`estimate_skew_direction_mad`                             — blind MAD timing-skew sign detector
+- :func:`estimate_skew_msd`                                       — blind MSD + Parseval-slope skew estimator
+- :class:`TIBackgroundCalibrator`                                 — causal background offset/gain/skew tracker
 
 Planned: :func:`analyze_ti_spectrum`.
 """
@@ -32,6 +35,11 @@ from adctoolbox.timeinterleave.fractional_delay import (
     fractional_delay_farrow,
 )
 from adctoolbox.timeinterleave.calibrate_foreground import calibrate_foreground
+from adctoolbox.timeinterleave.calibrate_background import (
+    estimate_skew_direction_mad,
+    estimate_skew_msd,
+    TIBackgroundCalibrator,
+)
 
 __all__ = [
     "deinterleave",
@@ -41,4 +49,7 @@ __all__ = [
     "fractional_delay_fft",
     "fractional_delay_farrow",
     "calibrate_foreground",
+    "estimate_skew_direction_mad",
+    "estimate_skew_msd",
+    "TIBackgroundCalibrator",
 ]

@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **TI-ADC background calibration** (`adctoolbox.timeinterleave` & top-level):
+  `estimate_skew_direction_mad` (blind cumulative-MAD skew polarity detector),
+  `estimate_skew_msd` (quantitative MSD + Parseval spectral-slope timing-skew
+  estimator across the first Nyquist zone), and `TIBackgroundCalibrator`
+  (causal closed-loop tracker for per-channel offset, gain, and timing skew
+  under arbitrary wideband inputs), plus
+  `08_time_interleave/exp_ti03_background_ti_calibration.py` and refactored
+  `exp_ti02` reusing the public API.
+- **Histogram INL-LUT foreground calibration** (`adctoolbox.calibration` &
+  top-level): `fit_inl_lut` and `apply_inl_lut` supporting zero-reference sine
+  and ramp histograms (or precomputed INL/DNL arrays) in both full-code and
+  least-squares piecewise-linear compressed LUT modes, plus
+  `12_foreground/exp_cal12_inl_lut_calibration.py`.
+- **Multi-bit DAC DEM / DWA mismatch shaping** (`adctoolbox.oversampling` &
+  top-level): `dem_select` (`thermometer`, `random`, `dwa`, `bidwa`,
+  `filo_dwa`, `rdwa`, `vq1`, `vq2`), `dwa_select`, and `dac_mismatch_output`
+  using ADCToolbox's standard `(N, M)` matrix layout, plus
+  `10_oversampling/exp_o06_dwa_dem_vs_calibration.py` comparing DEM shaping
+  against oversampled digital weight calibration in a closed-loop 2nd-order DSM.
+- **Split-ADC blind background bit-weight calibration** (`adctoolbox.calibration`
+  & top-level): `calibrate_weight_split_adc` (batch constrained KKT solver with
+  exact 1-DOF joint full-scale pinning and observability diagnostics) and
+  `SplitADCCalibrator` (causal block-RLS and per-sample NLMS online trackers),
+  plus `11_calibration/exp_cal13_split_adc_background.py`.
+
 ### Changed
 - Made all 10 calibration and foreground example scripts (`exp_cal01`–`exp_cal11`
   under `examples/11_calibration/` and `examples/12_foreground/`) runnable with
@@ -14,7 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when `--output` is omitted, with `exp_cal05` auto-generating its default
   baseline if absent), while keeping `--full` for full multi-seed research sweeps
   and strict non-empty-directory immutability whenever `--output` is passed
-  explicitly. All 76 `exp_*.py` examples now run out of the box.
+  explicitly. All 80 `exp_*.py` examples across the repository now run out of
+  the box with zero arguments.
 - Consolidated `vpp_for_target_dbfs` from the single-file `adctoolbox.utils`
   package into `adctoolbox.fundamentals` (and top-level `adctoolbox`).
 - Streamlined root `README.md` and `python/README.md` to eliminate duplicated
