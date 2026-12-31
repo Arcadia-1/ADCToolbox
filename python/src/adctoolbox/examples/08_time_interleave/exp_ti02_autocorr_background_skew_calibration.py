@@ -35,7 +35,7 @@ from pathlib import Path
 
 from adctoolbox import (
     analyze_spectrum,
-    deinterleave,
+    estimate_skew_direction_mad,
     find_coherent_frequency,
 )
 
@@ -56,8 +56,6 @@ N_SFDR = 2**13                   # FFT length for the per-iter SFDR trace. Since
                                  # ~190× faster than FFT-ing the full record.
 Amp = 0.5                        # sine amplitude
 N_ITER = 200                     # calibration iterations
-DIRECTION = -1                   # negative feedback; R'(Ts)<0 with MAD'(Ts)>0
-                                 # so direction flips once — matches MATLAB
 NOISE_RMS = 3.5e-5               # Gaussian per-sample noise. With Amp=0.5 this gives an
                                  # integrated SNR of ≈ 80 dB (per-bin noise floor well
                                  # below spur levels). Kept so SNDR is spur-limited.
@@ -133,20 +131,13 @@ for i_iter in range(N_ITER):
         best_sfdr = sfdr_here
         best_trim = trim_used.copy()
 
-    # Build the (M+1, K-1) row stack and compute MAD
-    ch = deinterleave(x, M)
-    rows = np.vstack([ch[:, :-1], ch[0:1, 1:]])
-    mad = np.sum(np.abs(np.diff(rows, axis=0)), axis=1)
+    # MAD cumsum / fair-line decision via public API (paper Eq 15)
+    mad_info = estimate_skew_direction_mad(x, M, reference_channel=0)
+    trim_step = mad_info["trim_step"]  # -skew_sign (negative feedback)
 
-    # MAD cumsum / fair-line decision (paper Eq 15)
-    madk = np.cumsum(mad)
-    mean_mad = mad.mean()
-    k = madk[:-1] > np.arange(1, M) * mean_mad
-
-    # Update trim codes by ±1 LSB
+    # Update trim codes by ±1 LSB (ch0 fixed as reference)
     for m_ch in range(1, M):
-        delta = DIRECTION * (2 * int(k[m_ch - 1]) - 1)
-        new_code = ti.trim_codes[m_ch] + delta
+        new_code = ti.trim_codes[m_ch] + int(trim_step[m_ch])
         ti.trim_codes[m_ch] = int(
             np.clip(new_code, ti.vdls[m_ch].code_min, ti.vdls[m_ch].code_max)
         )

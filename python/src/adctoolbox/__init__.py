@@ -32,11 +32,13 @@ Modules:
 --------
 - fundamentals: Core utilities (sine fitting, frequency utils, unit conversions, FOM metrics)
 - spectrum: FFT-based analysis (single-tone, polar visualization)
-- aout: Analog output error analysis (decomposition, PDF, autocorrelation, etc.)
-- calibration: Foreground bit-weight identification and supervised digital correction
+- aout: Analog output error analysis (decomposition, INL/DNL, PDF, autocorrelation, etc.)
+- calibration: Bit-weight (sine & Split-ADC), INL-LUT, dither/HDC, and supervised correction
 - dout: Digital output diagnostics (bit activity, overflow, weight radix)
+- models: Vectorized SAR ADC behavioral models
 - siggen: Signal generation with non-idealities
-- oversampling: Noise transfer function analysis
+- oversampling: Noise transfer function analysis and multi-bit DAC DEM / DWA mismatch shaping
+- timeinterleave: TI-ADC foreground & background offset/gain/skew analysis and calibration
 
 Other Common Functions:
 -----------------------
@@ -196,6 +198,10 @@ from .calibration import (
     fit_calibration_polynomial,
     fit_calibration_mlp,
     apply_calibration,
+    fit_inl_lut,
+    apply_inl_lut,
+    calibrate_weight_split_adc,
+    SplitADCCalibrator,
 )
 
 _export('DitherGainTracker', DitherGainTracker)
@@ -208,6 +214,10 @@ _export('build_calibration_features', build_calibration_features)
 _export('fit_calibration_polynomial', fit_calibration_polynomial)
 _export('fit_calibration_mlp', fit_calibration_mlp)
 _export('apply_calibration', apply_calibration)
+_export('fit_inl_lut', fit_inl_lut)
+_export('apply_inl_lut', apply_inl_lut)
+_export('calibrate_weight_split_adc', calibrate_weight_split_adc)
+_export('SplitADCCalibrator', SplitADCCalibrator)
 
 # ======================================================================
 # Digital Output (DOUT) Analysis Functions
@@ -236,12 +246,18 @@ from .oversampling import (
     ntf_analyzer,
     ntfperf,
     perfosr,
+    dem_select,
+    dwa_select,
+    dac_mismatch_output,
 )
 
 _export('ifilter', ifilter)
 _export('ntf_analyzer', ntf_analyzer)
 _export('ntfperf', ntfperf)
 _export('perfosr', perfosr)
+_export('dem_select', dem_select)
+_export('dwa_select', dwa_select)
+_export('dac_mismatch_output', dac_mismatch_output)
 
 # ======================================================================
 # Time-Interleave (TI-ADC) Analysis Functions
@@ -255,6 +271,9 @@ from .timeinterleave import (
     fractional_delay_fft,
     fractional_delay_farrow,
     calibrate_foreground,
+    estimate_skew_direction_mad,
+    estimate_skew_msd,
+    TIBackgroundCalibrator,
 )
 
 _export('deinterleave', deinterleave)
@@ -264,6 +283,9 @@ _export('predict_spurs', predict_spurs)
 _export('fractional_delay_fft', fractional_delay_fft)
 _export('fractional_delay_farrow', fractional_delay_farrow)
 _export('calibrate_foreground', calibrate_foreground)
+_export('estimate_skew_direction_mad', estimate_skew_direction_mad)
+_export('estimate_skew_msd', estimate_skew_msd)
+_export('TIBackgroundCalibrator', TIBackgroundCalibrator)
 
 # ======================================================================
 # ADC Behavioral Models (vin -> codes forward operators)

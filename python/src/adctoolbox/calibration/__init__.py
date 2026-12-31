@@ -9,6 +9,11 @@ from adctoolbox.calibration.foreground import (
     build_calibration_features, fit_calibration_polynomial,
     fit_calibration_mlp, apply_calibration,
 )
+from adctoolbox.calibration.inl_lut import fit_inl_lut, apply_inl_lut
+from adctoolbox.calibration.split_adc import (
+    calibrate_weight_split_adc,
+    SplitADCCalibrator,
+)
 
 __all__ = [
     'DitherGainTracker', 'DitherHDCTracker', 'apply_dither_gain',
@@ -18,4 +23,6 @@ __all__ = [
     'diagnose_calibration_matrix',
     'build_calibration_features', 'fit_calibration_polynomial',
     'fit_calibration_mlp', 'apply_calibration',
+    'fit_inl_lut', 'apply_inl_lut',
+    'calibrate_weight_split_adc', 'SplitADCCalibrator',
 ]

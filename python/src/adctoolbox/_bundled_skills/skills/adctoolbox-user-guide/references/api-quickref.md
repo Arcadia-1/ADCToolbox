@@ -72,6 +72,35 @@ Use existing `11_calibration/exp_cal01_dither_background.py` and
 `HDC_FIXED.md` hold the physical assumptions and derivations. Other
 architecture experiments are not interchangeable estimators.
 
+## Histogram INL-LUT, Split-ADC, DEM/DWA & TI Background Calibration
+
+- **Zero-reference INL-LUT foreground calibration**:
+  `from adctoolbox import fit_inl_lut, apply_inl_lut`
+  Fits full-code (`mode="full"`) or least-squares piecewise-linear
+  (`mode="piecewise", n_segments=32`) LUT models directly from sine/ramp
+  captures (`stimulus="sine" | "ramp"`) or precomputed `(inl, code[, dnl])`.
+  See `12_foreground/exp_cal12_inl_lut_calibration.py`.
+- **Blind Split-ADC background bit-weight calibration**:
+  `from adctoolbox import calibrate_weight_split_adc, SplitADCCalibrator`
+  Identifies both channels' weights and differential offset from paired raw bit
+  matrices `(bits_a, bits_b)` under arbitrary wideband signals (no sine
+  required), via batch KKT (`calibrate_weight_split_adc`) or causal online
+  `SplitADCCalibrator(w_nom, method="rls" | "nlms")`.
+  See `11_calibration/exp_cal13_split_adc_background.py`.
+- **Multi-bit DAC DEM / DWA mismatch shaping**:
+  `from adctoolbox import dem_select, dwa_select, dac_mismatch_output`
+  Produces `(N, M)` binary selection matrices (`thermometer`, `random`, `dwa`,
+  `bidwa`, `filo_dwa`, `rdwa`, `vq1`, `vq2`) directly compatible with
+  `selection @ unit_weights` and `calibrate_weight_sine(selection, osr=...)`.
+  See `10_oversampling/exp_o06_dwa_dem_vs_calibration.py`.
+- **TI-ADC background calibration**:
+  `from adctoolbox import estimate_skew_direction_mad, estimate_skew_msd, TIBackgroundCalibrator`
+  Blind skew polarity (`estimate_skew_direction_mad`) for VDL steering,
+  quantitative MSD + Parseval-slope skew estimation (`estimate_skew_msd`), and
+  causal closed-loop offset/gain/skew tracking (`TIBackgroundCalibrator`).
+  See `08_time_interleave/exp_ti02_autocorr_background_skew_calibration.py` and
+  `08_time_interleave/exp_ti03_background_ti_calibration.py`.
+
 ## Advanced
 
 Open `advanced-debug.md` first when working on these — it has
