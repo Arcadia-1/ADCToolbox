@@ -63,3 +63,48 @@ def test_overflow_percentages_match_bit_patterns_for_calibrated_weights():
     expected_zero = [np.mean(np.all(codes[:, i:] == 0, axis=1)) * 100 for i in range(n_bits)]
     np.testing.assert_allclose(ovf_one, expected_one, rtol=0, atol=1e-12)
     np.testing.assert_allclose(ovf_zero, expected_zero, rtol=0, atol=1e-12)
+
+
+def test_analyze_overflow_traces_ofb_mask_only_up_to_chkpos_matching_matlab_bitchk():
+    # Issue #141: returned per-bit percentages are independent per bit, while
+    # scatter highlights intentionally trace bit `ofb`'s overflow/underflow
+    # samples across MSB..ofb (columns 0..M-ofb) and omit highlights on lower
+    # bits (ii > M-ofb), matching MATLAB bitchk.m.
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    raw = np.array([
+        [0, 1, 1, 1],  # bit 3 (ii=1) overflow (residue=1.0), bit 4 (ii=0) normal (7/15)
+        [1, 0, 0, 0],  # bit 3 (ii=1) underflow (residue=0.0), bit 4 (ii=0) normal (8/15)
+        [0, 0, 1, 0],  # bit 3 (ii=1) normal (2/7), bit 1 (ii=3) underflow
+        [1, 1, 1, 1],  # all bits overflow
+    ], dtype=float)
+    weight = np.array([8.0, 4.0, 2.0, 1.0])
+
+    # Check at bit ofb=3 (chkpos_idx = 4 - 3 = 1):
+    #   ovf_one at ii=1: rows {0, 3} (count=2)
+    #   ovf_zero at ii=1: rows {1} (count=1)
+    #   non_ovf at ii=1: rows {2} (count=1)
+    fig, ax = plt.subplots()
+    _, _, low, high = analyze_overflow(raw, weight, ofb=3, create_plot=True, ax=ax)
+
+    # Returned percentages remain per-bit independent
+    np.testing.assert_allclose(low, [0.0, 25.0, 25.0, 50.0])
+    np.testing.assert_allclose(high, [25.0, 50.0, 50.0, 50.0])
+
+    # Inspect scatter x-positions:
+    # Columns ii=0 (x=1) and ii=1 (x=2) show non_ovf (x=ii+1), ovf_one (x=ii+1-0.2), ovf_zero (x=ii+1+0.2)
+    # Columns ii=2 (x=3) and ii=3 (x=4) are below ofb (ii > chkpos_idx) so show ONLY non_ovf at x=3, 4.
+    all_x = np.concatenate([c.get_offsets()[:, 0] for c in ax.collections])
+    plt.close(fig)
+
+    assert np.sum(np.isclose(all_x, 1.0 - 0.2)) == 2  # ii=0 traces ofb=3 high overflows
+    assert np.sum(np.isclose(all_x, 1.0 + 0.2)) == 1  # ii=0 traces ofb=3 low underflows
+    assert np.sum(np.isclose(all_x, 2.0 - 0.2)) == 2  # ii=1 (ofb=3) high overflows
+    assert np.sum(np.isclose(all_x, 2.0 + 0.2)) == 1  # ii=1 (ofb=3) low underflows
+    # Lower bits ii=2 (x=3) and ii=3 (x=4) must NOT draw shifted ofb=3 highlights
+    assert np.sum(np.isclose(all_x, 3.0 - 0.2)) == 0
+    assert np.sum(np.isclose(all_x, 3.0 + 0.2)) == 0
+    assert np.sum(np.isclose(all_x, 4.0 - 0.2)) == 0
+    assert np.sum(np.isclose(all_x, 4.0 + 0.2)) == 0

@@ -30,8 +30,14 @@ def analyze_overflow(
     weight : np.ndarray
         Weight array for each bit, shape (M,)
     ofb : int, optional
-        Overflow bit position for overflow detection.
-        Default is M (check at MSB, MATLAB convention: 1=LSB, M=MSB)
+        Overflow bit position whose overflow/underflow samples are traced across
+        earlier (more-significant) bit columns in the scatter plot (MATLAB
+        ``bitchk.m`` ``chkpos`` convention: ``1`` = LSB, ``M`` = MSB; default
+        ``M``). Returned ``ovf_percent_zero`` / ``ovf_percent_one`` are always
+        computed independently per bit column; ``ofb`` only controls which bit's
+        saturated samples are highlighted in red/yellow across columns from MSB
+        down to bit ``ofb`` (``ii <= M - ofb``) for root-cause redundancy
+        tracing.
     create_plot : bool, default=True
         If True, generate residue distribution visualization
     ax : plt.Axes, optional
@@ -49,9 +55,14 @@ def analyze_overflow(
 
     Notes
     -----
-    - A bit segment is the sub-code formed from one bit to the LSB
-    - Residue is normalized by dividing by the sum of weights in the segment
-    - Matches MATLAB ovfchk.m behavior exactly
+    - A bit segment is the sub-code formed from one bit to the LSB.
+    - Residue is normalized by dividing by the sum of weights in the segment.
+    - In the scatter plot, samples that saturate at bit ``ofb`` (column index
+      ``chkpos_idx = M - ofb``) are intentionally highlighted with the same
+      sample mask on columns ``0 .. chkpos_idx`` so you can inspect where
+      bit-``ofb`` overflows originated in preceding MSB residue distributions
+      (matching MATLAB ``bitchk.m``). Columns strictly below bit ``ofb``
+      (``ii > chkpos_idx``) only display non-overflow samples.
     """
     raw_code = np.asarray(raw_code)
     weight = np.asarray(weight)
@@ -105,11 +116,12 @@ def analyze_overflow(
         ovf_percent_zero[ii] = np.sum(decom <= overflow_tolerance) / N * 100
         ovf_percent_one[ii] = np.sum(decom >= 1 - overflow_tolerance) / N * 100
 
-    # Detect overflow at specified bit position
-    # MATLAB: ovf_zero = (data_decom(:,M-chkpos+1) <= 0);
-    # Python 0-indexed: M-ofb+1-1 = M-ofb
-    ovf_zero = data_decom[:, M - ofb] <= overflow_tolerance
-    ovf_one = data_decom[:, M - ofb] >= 1 - overflow_tolerance
+    # Detect overflow at specified bit position (used to trace those samples
+    # across earlier MSB columns 0..chkpos_idx, matching MATLAB bitchk.m).
+    # MATLAB: chkpos_idx = M - chkpos + 1 -> Python 0-indexed: M - ofb
+    chkpos_idx = M - ofb
+    ovf_zero = data_decom[:, chkpos_idx] <= overflow_tolerance
+    ovf_one = data_decom[:, chkpos_idx] >= 1 - overflow_tolerance
     non_ovf = ~(ovf_zero | ovf_one)
 
     # Only plot if display requested
@@ -126,48 +138,57 @@ def analyze_overflow(
         ax.plot(bit_positions, range_min, '-r', linewidth=1.5)
         ax.plot(bit_positions, range_max, '-r', linewidth=1.5)
 
-        # Scatter plot for each bit position (matching MATLAB style)
+        # Scatter plot for each bit position (matching MATLAB bitchk.m style)
+        n_non_ovf = int(np.sum(non_ovf))
+        n_ovf_one = int(np.sum(ovf_one))
+        n_ovf_zero = int(np.sum(ovf_zero))
+        alpha_normal = min(max(10 / N, 0.01), 1)
+        alpha_one = min(max(10 / n_ovf_one, 0.01), 1) if n_ovf_one > 0 else 1.0
+        alpha_zero = min(max(10 / n_ovf_zero, 0.01), 1) if n_ovf_zero > 0 else 1.0
+
         for ii in range(M):
             # Normal samples (blue)
-            alpha = min(max(10 / N, 0.01), 1)
-            if np.sum(non_ovf) > 0:
+            if n_non_ovf > 0:
                 ax.scatter(
-                    np.ones(np.sum(non_ovf)) * (ii + 1),
+                    np.ones(n_non_ovf) * (ii + 1),
                     data_decom[non_ovf, ii],
                     s=36,
                     facecolors='b',
                     edgecolors='b',
-                    alpha=alpha,
+                    alpha=alpha_normal,
                     linewidths=0.5
                 )
 
-            # Overflow high samples (red, shifted left)
-            if np.sum(ovf_one) > 0:
-                ax.scatter(
-                    np.ones(np.sum(ovf_one)) * (ii + 1) - 0.2,
-                    data_decom[ovf_one, ii],
-                    s=36,
-                    facecolors='r',
-                    edgecolors='r',
-                    alpha=alpha,
-                    linewidths=0.5
-                )
+            # Trace bit-ofb overflow/underflow samples only up to chkpos_idx
+            # (MSB..ofb), matching MATLAB bitchk.m; columns below ofb are omitted.
+            if ii <= chkpos_idx:
+                if n_ovf_one > 0:
+                    ax.scatter(
+                        np.ones(n_ovf_one) * (ii + 1) - 0.2,
+                        data_decom[ovf_one, ii],
+                        s=36,
+                        facecolors='r',
+                        edgecolors='r',
+                        alpha=alpha_one,
+                        linewidths=0.5
+                    )
 
-            # Overflow low samples (yellow, shifted right)
-            if np.sum(ovf_zero) > 0:
-                ax.scatter(
-                    np.ones(np.sum(ovf_zero)) * (ii + 1) + 0.2,
-                    data_decom[ovf_zero, ii],
-                    s=36,
-                    facecolors='y',
-                    edgecolors='y',
-                    alpha=alpha,
-                    linewidths=0.5
-                )
+                if n_ovf_zero > 0:
+                    ax.scatter(
+                        np.ones(n_ovf_zero) * (ii + 1) + 0.2,
+                        data_decom[ovf_zero, ii],
+                        s=36,
+                        facecolors='y',
+                        edgecolors='y',
+                        alpha=alpha_zero,
+                        linewidths=0.5
+                    )
 
-            # Percentage labels (matching MATLAB format)
-            ax.text(ii + 1, -0.05, f'{ovf_percent_zero[ii]:.1f}%', ha='center', va='top', fontsize=10)
-            ax.text(ii + 1, 1.05, f'{ovf_percent_one[ii]:.1f}%', ha='center', va='bottom', fontsize=10)
+            # Percentage labels (bold/colored at checked bit ofb when non-zero)
+            zero_kw = {'color': 'olive', 'fontweight': 'bold'} if (ii == chkpos_idx and ovf_percent_zero[ii] > 0) else {}
+            one_kw = {'color': 'r', 'fontweight': 'bold'} if (ii == chkpos_idx and ovf_percent_one[ii] > 0) else {}
+            ax.text(ii + 1, -0.05, f'{ovf_percent_zero[ii]:.1f}%', ha='center', va='top', fontsize=10, **zero_kw)
+            ax.text(ii + 1, 1.05, f'{ovf_percent_one[ii]:.1f}%', ha='center', va='bottom', fontsize=10, **one_kw)
 
         # Set axis limits and labels (matching MATLAB)
         ax.set_xlim([0, M + 1])
