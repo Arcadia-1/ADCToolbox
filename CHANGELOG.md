@@ -5,18 +5,52 @@ All notable changes to ADCToolbox will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.4] - 2026-12-31
+
+**Oversampled Calibration Hardening, Passband Noise Estimation, and Comprehensive
+Algorithm Audit** - upgrades oversampled sine weight calibration with deep
+configurable stopbands, in-band conditioning diagnostics, and robust auto-frequency
+estimation; fixes passband noise/NSD scaling with `cutoff_freq` across Python and
+MATLAB; and lands full-repository numerical accuracy fixes.
 
 ### Added
+- Configurable Kaiser stopband attenuation `filter_stopband_db` (`40–200 dB`) for
+  oversampled `calibrate_weight_sine` and `calibrate_weight_sine_lite` (`osr > 1`),
+  keeping default `beta=8.6` / `16*ceil(osr)+1` exact while enabling >40 dB
+  held-out SNDR recovery on high-order DSMs under near-band-edge blockers (#132).
+- Post-filter in-band observability and conditioning diagnostics in
+  `calibration_filter` (`inband_condition_number`, `inband_min_retention_ratio`,
+  `inband_unobservable_bits`, `inband_rank_deficient`) with Parseval passband-power
+  filtering and bit-subspace nullspace projection that drops purely out-of-band
+  columns (excluded by `scale_calibration_output`) and stabilizes collinear modes
+  without harming MASH 2-0 stage-2 bits or DWA elements (#132).
+- Visual study example `10_oversampling/exp_o05_oversampling_calibration_limits_and_diagnostics.py`,
+  123 correctness/limit/red-team regression tests, and updated bundled
+  `adctoolbox-user-guide` skills (#132).
 - `build_calibration_features` returns a `layout` entry (channel count and
   history). `fit_calibration_polynomial`, `fit_calibration_mlp` and
   `apply_calibration` accept that dict in place of the bare matrix, store the
   layout in the model and reject features built with another layout. Two
   channels with history 1 and one channel with history 3 both have four
   columns, and a model for one was applied to the other without an error.
-  Bare matrices and models saved earlier keep working unchanged.
+  Bare matrices and models saved earlier keep working unchanged (#130).
 
 ### Changed
+- Oversampled `calibrate_weight_sine` / `calibrate_weight_sine_lite` pre-filter
+  static bit and offset matrices once per call and reuse them across coarse
+  auto-frequency estimation, all Gauss-Newton search iterations, and dual-gauge
+  solves. Auto-frequency estimation now uses Slepian-Pollak passband-dimension
+  capping, monotonic local variable-projection refinement, full-band periodicity
+  verification, and 2D subspace-variance out-of-band tone guarding; Gauss-Newton
+  frequency search uses a centered derivative time grid (`t - (N-1)/2`) and
+  locks the augmented step to the static solve gauge (#132).
+- Explicit passband noise estimation and passband-width NSD scaling when
+  `cutoff_freq` (`cutoff` in MATLAB `plotspec`) is set: methods 0–3 (and 4)
+  operate on explicit passband bin indices rather than sentinel values;
+  `nf_method=3` / `NFMethod='exclude'` fills passband harmonic lobes at the
+  mean power of remaining passband bins (`exclude_direct` / `exclude_extrapolated`
+  in `noise_parts`), returns `NaN` with a warning when no remaining bins exist,
+  and default `nf_method=0` remains bit-identical without a cutoff (#127).
 - `fit_sine_4param` and every analysis that calls it (`analyze_error_pdf`,
   `analyze_error_spectrum`, `analyze_error_autocorr`,
   `analyze_error_envelope_spectrum`, `analyze_error_by_phase`,
@@ -31,7 +65,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sweep_performance_vs_osr` raises `ValueError` for several records instead
   of concatenating them (four 60 dB records read as -2 dB SNDR).
 
+### Removed
+- Retired the standalone Sphinx documentation site (`python/docs/`,
+  `.github/workflows/docs.yml`, GitHub Pages redirects, and the `[docs]`
+  optional dependency group) in favor of the GitHub README, packaged examples
+  and docstrings, bundled Codex skills, and interactive illustrations at
+  `https://circuits-and-systems.tokenzhang.com/`.
+
 ### Fixed
+- `compute_spectrum`, `plot_spectrum`, `plot_spectrum_virtuoso`, and MATLAB
+  `plotspec.m` no longer overestimate passband noise floor (`+1.25 dB` at 25%
+  cutoff) or underestimate NSD and per-bin noise-floor plot lines (`-1.25 dB`)
+  when `cutoff_freq` / `cutoff` is active; empty passbands cleanly return `NaN`
+  for `sndr_dbc`, `enob`, `snr_dbc`, `noise_floor_dbfs`, `nsd_dbfs_hz`, and
+  `noise_bandwidth_bins` (#127).
 - `fit_sine_4param` returned the amplitude and phase of the linearized step at
   the previous frequency. With the old single-step default a clean
   non-coherent tone kept a residual of up to -29 dBc (N=256) or -75 dBc

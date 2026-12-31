@@ -97,9 +97,9 @@ adctoolbox-install-skill --dev --editable --force --dest ~/.codex/skills
 
 ## Documentation
 
-- Website: https://circuits-and-systems.tokenzhang.com/
-- Docs: https://circuits-and-systems.tokenzhang.com/doc/
+- Interactive Illustrations: https://circuits-and-systems.tokenzhang.com/
 - GitHub: https://github.com/Arcadia-1/ADCToolbox
+- Changelog: https://github.com/Arcadia-1/ADCToolbox/blob/main/CHANGELOG.md
 - PyPI: https://pypi.org/project/adctoolbox/
 
 ## License
