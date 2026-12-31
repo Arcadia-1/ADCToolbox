@@ -3,21 +3,23 @@ Spectrum Averaging: Power vs Coherent Averaging
 
 This example compares two spectrum averaging methods across multiple runs:
 
-1. Power Spectrum Averaging (Magnitude Averaging) - Top Row:
-   - Averages FFT magnitudes (|FFT|²) across runs
-   - Phase information is discarded
-   - Reduces noise floor by √N_runs (e.g., 10 runs → ~5dB, 100 runs → ~10dB)
-   - Simple and effective for general noise floor reduction
+1. Power Spectrum Averaging (Periodogram Averaging) - Top Row:
+   - Averages squared FFT magnitudes (|FFT|²) across runs
+   - Phase information is discarded; works with arbitrary random phases
+   - Expected noise floor and SNR remain constant (NO true processing gain)
+   - Reduces noise-floor estimator variance by N_runs (standard deviation by √N_runs),
+     visually smoothing the spectrum so weak spurs stand out from noise fluctuations
 
 2. Coherent Spectrum Averaging (Complex Averaging) - Bottom Row:
-   - Aligns phases across runs before averaging complex FFT values
+   - Aligns fundamental phases across runs before averaging complex FFT bins
    - Preserves phase relationships between fundamental and harmonics
-   - More effective than power averaging for reducing noise
+   - Random noise adds incoherently while coherent tones add coherently, yielding
+     true SNR processing gain of ~10·log10(N_runs) dB (10 runs → +10 dB, 100 runs → +20 dB)
    - Requires coherent sampling with phase alignment
 
 Comparison (1 → 10 → 100 runs):
-- Power averaging: Good for general noise reduction, handles random phases
-- Coherent averaging: Superior performance when phase coherence is maintained
+- Power averaging: Smooths noise-floor variance without lowering expected noise floor or raising SNR
+- Coherent averaging: Lowers expected noise floor and improves SNR by 10·log10(N_runs) dB
 """
 
 import numpy as np
