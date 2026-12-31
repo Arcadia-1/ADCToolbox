@@ -20,8 +20,6 @@ MATLAB_TO_PYTHON = {
     # AOUT tests (analog output) - MATLAB uses run_* for analog integration tests
     'run_inlsine': 'test_compute_inl_from_sine',
     'run_tomdec': 'test_decompose_harmonics',
-    'run_errsin_phase': 'test_plot_error_hist_phase',
-    'run_errsin_code': 'test_plot_error_hist_code',
     'run_errpdf': 'test_plot_error_pdf',
     'run_errac': 'test_plot_error_autocorr',
     'run_errspec': 'test_err_spectrum',
@@ -35,8 +33,6 @@ MATLAB_TO_PYTHON = {
     # Legacy test_* names (for backward compatibility)
     'test_inlsine': 'test_compute_inl_from_sine',
     'test_tomdec': 'test_decompose_harmonics',
-    'test_errsin_phase': 'test_plot_error_hist_phase',
-    'test_errsin_code': 'test_plot_error_hist_code',
     'test_errpdf': 'test_plot_error_pdf',
     'test_errac': 'test_plot_error_autocorr',
     'test_errspec': 'test_err_spectrum',

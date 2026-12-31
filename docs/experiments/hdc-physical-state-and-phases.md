@@ -444,11 +444,13 @@ model change.**
   [check script](check_hdc_physical_equations_20261102.py) without the
   `--output` option; the committed script differs from it only by that option,
   so a new record carries a different script hash.
-- From the repository root,
-  `python docs/experiments/check_hdc_physical_equations_20261102.py --output <new JSON path>`
-  repeats these checks. The script first requires the five model sources to
-  match the hashes in the model-basis audit record and stops otherwise; the
-  current result is in [Dither validation](dither-validation.md).
+- From the repository root, run the two-step audit:
+  `python docs/experiments/check_hdc_model_basis_20261102.py --output <model.json>`
+  followed by
+  `python docs/experiments/check_hdc_physical_equations_20261102.py --model-audit <model.json> --output <physical.json>`.
+  The physical-equation check requires all six model sources to match the hashes
+  in `--model-audit` and stops otherwise (also enforced by
+  `python/tests/unit/test_hdc_audit_commands.py`).
 - Figs. 13–16 of the HDC paper were checked against local renderings. The Keane
   author site could not be accessed directly, so its equations come from the
   readable preprint mirror; the candidate phases above do not paraphrase

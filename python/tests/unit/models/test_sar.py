@@ -15,7 +15,6 @@ from adctoolbox import (
     sar_reconstruct,
     sar_ideal_weights,
     sar_apply_cap_mismatch,
-    sar_apply_mismatch,
 )
 
 
@@ -61,14 +60,14 @@ def test_apply_cap_mismatch_uses_unit_cap_scaling():
     assert np.allclose(w_mis, expected)
 
 
-def test_apply_mismatch_preserves_legacy_per_weight_scaling():
+def test_apply_cap_mismatch_supports_equal_variance_via_unit_cap_ones():
     w = sar_ideal_weights(4)
     sigma = 0.03
     seed = 789
     noise = np.random.default_rng(seed).standard_normal(len(w))
     expected = w * (1.0 + sigma * noise)
 
-    w_mis = sar_apply_mismatch(w, sigma=sigma, rng=np.random.default_rng(seed))
+    w_mis = sar_apply_cap_mismatch(w, sigma=sigma, cap_units=np.ones_like(w), rng=np.random.default_rng(seed))
 
     assert np.allclose(w_mis, expected)
 

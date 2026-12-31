@@ -10,7 +10,7 @@ import pytest
 from adctoolbox.calibration._lstsq_solver import (
     _solve_weights_with_known_freq,
     _solve_weights_searching_freq,
-    _build_harmonic_basis_matrix,
+    _build_harmonic_basis,
     _dual_basis_lstsq
 )
 
@@ -22,7 +22,7 @@ def test_harmonic_basis_properties():
     freq = 0.123
     order = 3
     
-    cos_basis, sin_basis = _build_harmonic_basis_matrix(n_samples, freq, order)
+    cos_basis, sin_basis = _build_harmonic_basis(n_samples, freq, order)
     
     # 1. Check dimensions
     assert cos_basis.shape == (n_samples, order), "Cosine basis shape mismatch"
@@ -47,7 +47,7 @@ def test_harmonic_basis_orthogonality():
     freq = 0.1 # Use a simple rational frequency
     order = 2
     
-    cos_basis, sin_basis = _build_harmonic_basis_matrix(n_samples, freq, order)
+    cos_basis, sin_basis = _build_harmonic_basis(n_samples, freq, order)
     
     # Fundamental vs 2nd Harmonic Cosine should have near-zero dot product
     dot_product = np.dot(cos_basis[:, 0], cos_basis[:, 1]) / n_samples

@@ -32,8 +32,8 @@ def copy_examples():
 
     # 4. Perform copy
     try:
-        shutil.copytree(src_dir, dest_dir, 
-                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        shutil.copytree(src_dir, dest_dir,
+                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.DS_Store', '*.nbi', '*.nbc'))
         
         print(f"\n[Success!] Examples copied to: [{dest_dir}]")
         print("-" * 50)

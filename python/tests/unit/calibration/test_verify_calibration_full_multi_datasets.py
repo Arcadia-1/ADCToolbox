@@ -96,7 +96,7 @@ def test_calibration_multi_datasets():
         print(f"[Unit Test] Offsets: {np.round(offset, 6).tolist()}")
 
         results = analyze_spectrum(quantized_signal)
-        sndr_db_before = results['sndr_db']
+        sndr_db_before = results['sndr_dbc']
         enob_before = results['enob']
         print(f"[Unit Test] Before Calibration    : SNDR=[{sndr_db_before:.2f} dB], ENOB=[{enob_before:.2f}]")
 
@@ -106,7 +106,7 @@ def test_calibration_multi_datasets():
 
         for n_sig, sig in enumerate(calibrated_signal):
             results = analyze_spectrum(sig)
-            sndr_db_after = results['sndr_db']
+            sndr_db_after = results['sndr_dbc']
             enob_after = results['enob']
             print(f"[Unit Test] [{n_sig}], After Calibration: SNDR=[{sndr_db_after:.2f} dB], ENOB=[{enob_after:.2f}]")
             np.testing.assert_allclose(sndr_db_before, sndr_db_after, atol=3.0)

@@ -1,4 +1,4 @@
-"""Regression tests for aout, fundamentals, siggen, models, and utils audit fixes."""
+"""Regression tests for aout, fundamentals, siggen, and models audit fixes."""
 
 import warnings
 import matplotlib
@@ -15,12 +15,9 @@ from adctoolbox.aout import (
     compute_inl_from_sine,
     decompose_harmonic_error,
     fit_static_nonlin,
-    plot_error_autocorr,
     rearrange_error_by_phase,
     rearrange_error_by_value,
 )
-from adctoolbox.aout._errsin_compat import errsin_compat
-from adctoolbox.common import nsd_to_snr as common_nsd_to_snr, snr_to_nsd as common_snr_to_nsd
 from adctoolbox.fundamentals import (
     amplitudes_to_snr,
     fit_sine_4param,
@@ -28,15 +25,11 @@ from adctoolbox.fundamentals import (
     fold_frequency_to_nyquist,
     nsd_to_snr,
     snr_to_nsd,
-)
-from adctoolbox.fundamentals.units import (
-    nsd_to_snr as units_nsd_to_snr,
-    snr_to_nsd as units_snr_to_nsd,
+    vpp_for_target_dbfs,
 )
 from adctoolbox.fundamentals.validate import validate_aout_data
 from adctoolbox.models.sar import sar_ideal_weights
 from adctoolbox.siggen import ADC_Signal_Generator
-from adctoolbox.utils.vpp_for_target_dbfs import vpp_for_target_dbfs
 
 
 def test_fit_sine_4param_large_scale_svd_and_near_nyquist():
@@ -99,18 +92,6 @@ def test_compute_inl_from_sine_bipolar_voltage_and_validation():
             compute_inl_from_sine(sig_q, num_bits=10, clip_percent=bad_clip)
 
 
-def test_errsin_compat_rising_falling_edges_match_cosine_slope():
-    t = np.arange(4096)
-    f = 17.0 / 4096
-    # fitted - sig = -0.01*sin(2*theta): positive on rising edge (270..360 deg),
-    # negative on falling edge (0..90 deg) for value > 0.
-    sig = np.cos(2 * np.pi * f * t) + 0.01 * np.sin(2 * np.pi * 2 * f * t)
-    r = errsin_compat(sig, bins=20, freq=f, xaxis="value", disp=False)
-    pos = r["xx"] > 0.2
-    assert np.nanmean(r["emean_rise"][pos]) > 0.005
-    assert np.nanmean(r["emean_fall"][pos]) < -0.005
-
-
 def test_rearrange_error_by_phase_and_value_exclude_deterministic_distortion():
     t = np.arange(2**14)
     f = 137.0 / 2**14
@@ -164,26 +145,23 @@ def test_phase_plane_fixes_eiv_lag_glitch_and_create_plot_false():
         analyze_phase_plane(s_gl, lag=0, create_plot=False)
 
 
-def test_plot_error_autocorr_does_not_refit_sine_and_guards_max_lag():
+def test_analyze_error_autocorr_residual_mode_and_max_lag_guard():
     err = 0.01 * np.sin(2 * np.pi * 0.1 * np.arange(1024)) + 1e-3 * np.random.default_rng(0).standard_normal(1024)
-    acf, lags = plot_error_autocorr(err, max_lag=10, normalize=True, create_plot=False)
+    res = analyze_error_autocorr(err, max_lag=10, normalize=True, input_kind="residual", create_plot=False)
+    acf, lags = res["acf"], res["lags"]
     assert acf[lags == 1][0] > 0.75
 
     with pytest.raises(ValueError, match="max_lag"):
         analyze_error_autocorr(np.sin(np.arange(50)), max_lag=60, create_plot=False)
 
 
-def test_utils_units_snr_nsd_validate_sar_and_list_input():
+def test_units_snr_nsd_validate_sar_and_list_input():
     # vpp_for_target_dbfs import and math
     assert vpp_for_target_dbfs(1.0, -6.5, -0.5) == pytest.approx(10 ** (6.0 / 20), rel=1e-12)
 
-    # Unified snr_to_nsd / nsd_to_snr signatures across namespaces
+    # Canonical snr_to_nsd / nsd_to_snr round-trip
     ref = snr_to_nsd(80, 1e6, 256, -6)
-    assert units_snr_to_nsd(80, 1e6, 256, -6) == pytest.approx(ref)
-    assert common_snr_to_nsd(80, 1e6, 256, -6) == pytest.approx(ref)
-    assert units_snr_to_nsd(80, 1e6, osr=256, signal_pwr_dbfs=-6) == pytest.approx(ref)
-    assert units_nsd_to_snr(ref, 1e6, 256, -6) == pytest.approx(80.0, abs=1e-12)
-    assert common_nsd_to_snr(ref, 1e6, 256, -6) == pytest.approx(80.0, abs=1e-12)
+    assert nsd_to_snr(ref, 1e6, 256, -6) == pytest.approx(80.0, abs=1e-12)
 
     # amplitudes_to_snr(0, 0) -> NaN, osr <= 0 -> ValueError
     assert np.isnan(amplitudes_to_snr(0.0, 0.0))

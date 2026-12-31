@@ -161,22 +161,6 @@ def sar_apply_cap_mismatch(
     return weights * (1.0 + relative_sigma * rng.standard_normal(len(weights)))
 
 
-def sar_apply_mismatch(
-    weights: np.ndarray,
-    sigma: float,
-    rng: Optional[np.random.Generator] = None,
-) -> np.ndarray:
-    """Legacy per-weight gaussian mismatch helper.
-
-    This preserves the pre-0.8.2 behavior where each supplied weight receives
-    the same relative RMS perturbation. For Pelgrom/unit-cap-scaled mismatch,
-    use :func:`sar_apply_cap_mismatch`.
-    """
-    if rng is None:
-        rng = np.random.default_rng()
-    return np.asarray(weights, dtype=float) * (1.0 + sigma * rng.standard_normal(len(weights)))
-
-
 def sar_convert(
     vin: np.ndarray,
     weights: np.ndarray,

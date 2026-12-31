@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from adctoolbox.aout import analyze_spectrum
+from adctoolbox import analyze_spectrum
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -15,17 +15,17 @@ def _process_analyze_spectrum(raw_data, sub_folder, dataset_name, figures_folder
     result = analyze_spectrum(
         raw_data,
         show_label=True,
-        n_thd=5,
+        max_harmonic=5,
         osr=1,
         nf_method=0
     )
     enob = result['enob']
-    sndr = result['sndr_db']
-    sfdr = result['sfdr_db']
-    snr = result['snr_db']
-    thd = result['thd_db']
+    sndr = result['sndr_dbc']
+    sfdr = result['sfdr_dbc']
+    snr = result['snr_dbc']
+    thd = result['thd_dbc']
     signal_power = result['sig_pwr_dbfs']
-    noise_floor = result['noise_floor_db']
+    noise_floor = result['noise_floor_dbfs']
     noise_spectral_density = result['nsd_dbfs_hz']
     plt.title("Spectrum")
 

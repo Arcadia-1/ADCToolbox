@@ -115,7 +115,7 @@ def test_calibration_single_dataset_shuffled():
             print(f"[Unit Test] Offset: {offset:.6f}")
 
             results = analyze_spectrum(quantized_signal)
-            sndr_db_before = results['sndr_db']
+            sndr_db_before = results['sndr_dbc']
             enob_before = results['enob']
             print(f"[Unit Test] Before Calibration    : SNDR=[{sndr_db_before:.2f} dB], ENOB=[{enob_before:.2f}]")
 
@@ -124,7 +124,7 @@ def test_calibration_single_dataset_shuffled():
             print(f"[Unit Test] Calculated from signal: SNDR=[{sndr_db_cal:.2f} dB], ENOB=[{enob_calc:.2f}]")
 
             results = analyze_spectrum(calibrated_signal)
-            sndr_db_after = results['sndr_db']
+            sndr_db_after = results['sndr_dbc']
             enob_after = results['enob']
             print(f"[Unit Test] After Calibration     : SNDR=[{sndr_db_after:.2f} dB], ENOB=[{enob_after:.2f}]")
 
@@ -223,7 +223,7 @@ def test_calibration_single_dataset_shuffled_search_freq():
             print(f"[Unit Test] Offset: {offset:.6f}")
 
             results = analyze_spectrum(quantized_signal)
-            sndr_db_before = results['sndr_db']
+            sndr_db_before = results['sndr_dbc']
             enob_before = results['enob']
             print(f"[Unit Test] Before Calibration    : SNDR=[{sndr_db_before:.2f} dB], ENOB=[{enob_before:.2f}]")
 
@@ -232,7 +232,7 @@ def test_calibration_single_dataset_shuffled_search_freq():
             print(f"[Unit Test] Calculated from signal: SNDR=[{sndr_db_cal:.2f} dB], ENOB=[{enob_calc:.2f}]")
 
             results = analyze_spectrum(calibrated_signal)
-            sndr_db_after = results['sndr_db']
+            sndr_db_after = results['sndr_dbc']
             enob_after = results['enob']
             print(f"[Unit Test] After Calibration     : SNDR=[{sndr_db_after:.2f} dB], ENOB=[{enob_after:.2f}]")
 

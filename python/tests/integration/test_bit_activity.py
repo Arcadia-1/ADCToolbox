@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from adctoolbox.dout import check_bit_activity
+from adctoolbox.dout import analyze_bit_activity
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -16,9 +16,9 @@ def _process_check_bit_activity(raw_data, sub_folder, dataset_name, figures_fold
     2. Save bit usage variable
     3. Save plot
     """
-    # Create figure and run check_bit_activity
+    # Create figure and run analyze_bit_activity
     fig = plt.figure(figsize=(10, 7.5))
-    bit_usage = check_bit_activity(raw_data)
+    bit_usage = analyze_bit_activity(raw_data)
     plt.gca().tick_params(labelsize=16)
     plt.title(f'Bit activity: {dataset_name}')
 

@@ -12,7 +12,7 @@
   - [频谱分析](#频谱分析)
   - [信号拟合与频率分析](#信号拟合与频率分析)
   - [校准功能](#校准功能)
-  - [线性度分析](#线性度分析)
+  - [线性度与误差分析](#线性度与误差分析)
   - [噪声传递函数分析](#噪声传递函数分析)
   - [快捷功能](#快捷功能)
   - [实用工具](#实用工具)
@@ -1258,16 +1258,6 @@ matlab/
 │   └── toolbox.ignore
 ├── toolbox/                 # 工具箱打包文件
 │   ├── ADCToolbox_1v32.mltbx  # 最新工具箱包
-│   ├── ADCToolbox_1v31.mltbx  # 历史版本
-│   ├── ADCToolbox_1v30.mltbx
-│   ├── ADCToolbox_1v21.mltbx
-│   ├── ADCToolbox_1v2.mltbx
-│   ├── ADCToolbox_1v1.mltbx
-│   ├── ADCToolbox_1v0.mltbx
-│   ├── ADCToolbox_0v12.mltbx
-│   ├── ADCToolbox_0v11.mltbx
-│   ├── ADCToolbox_0v1.mltbx
-│   ├── deploymentLog.html
 │   └── icon.png
 └── .gitignore
 ```
@@ -1311,7 +1301,7 @@ bitchk(bits, weight);
 % 在多个频率下测试
 for fin = test_frequencies
     bin = findbin(fs, fin, N);
-    [enob(i), sndr(i)] = specplot(data{i}, fs, maxCode, 'disp', false);
+    [enob(i), sndr(i)] = plotspec(data{i}, fs, maxCode, 'disp', false);
 end
 plot(test_frequencies, enob);
 ```
@@ -1444,8 +1434,8 @@ plot(test_frequencies, enob);
 ## 另见
 
 - Python 实现：`../python/` - ADC 分析工具的 Python 版本
-- 文档：`../doc/` - 附加文档和理论说明
-- 测试数据集：`../dataset/` - 用于测试的 ADC 采集示例数据
+- 交互式演示：https://circuits-and-systems.tokenzhang.com/
+- 参考数据集：`../reference_dataset/` - 用于测试的 ADC 采集示例数据
 
 ---
 

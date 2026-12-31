@@ -5,8 +5,6 @@ import warnings
 import numpy as np
 from scipy.special import gammaincinv
 
-from adctoolbox.spectrum._exclude_bins import _exclude_bins_from_spectrum
-
 
 def _matlab_trimmed_indices(n_inband: int) -> tuple[int, int]:
     """plotspec.m: spec_sort(max(1,floor(5%)):max(1,floor(95%))) (1-based inclusive)."""
@@ -99,7 +97,7 @@ def _estimate_noise_power(
 ) -> float | tuple[float, dict[str, float]]:
     """Estimate noise power (linear). Methods 0-3 match MATLAB plotspec NFMethod.
 
-    0=auto, 1=median, 2=trimmed mean, 3=exclude harmonics; 4=legacy wide exclude.
+    0=auto, 1=median, 2=trimmed mean, 3=exclude harmonics.
     ``M`` is the number of captures averaged into ``spectrum_power`` and
     ``coherent_averaging`` states how they were averaged; together they set
     the median-to-mean ratio of the median method.
@@ -120,47 +118,11 @@ def _estimate_noise_power(
       lobes has that mean level. The estimate never exceeds the passband
       noise plus distortion outside the DC region and the fundamental lobe.
       When no bin is left to average, the noise cannot be separated from
-      the signal and distortion, and the estimate is NaN (as for method 4).
+      the signal and distortion, and the estimate is NaN.
     - 0 is the median of 1, 2 and the direct part of 3.
     """
-    if nf_method == 4:
-        noise_spectrum = _exclude_bins_from_spectrum(
-            spectrum_power, bin_idx, harmonic_bins, side_bin, n_inband
-        )
-        if passband_start > 0:
-            noise_spectrum[: min(passband_start, n_inband)] = 0.0
-        candidate_bins = set(range(n_inband))
-        candidate_bins.difference_update(range(0, min(passband_start, n_inband)))
-        candidate_bins.difference_update(range(0, min(side_bin + 1, n_inband)))
-        if 1 <= bin_idx < n_inband:
-            candidate_bins.difference_update(
-                range(max(bin_idx - side_bin, 0), min(bin_idx + side_bin + 1, n_inband))
-            )
-        for h_bin in harmonic_bins:
-            if 1 <= h_bin < n_inband:
-                candidate_bins.difference_update(
-                    range(max(h_bin - side_bin, 0), min(h_bin + side_bin + 1, n_inband))
-                )
-
-        if not candidate_bins:
-            warnings.warn(
-                "No noise bins remain after excluding DC, fundamental, and harmonics; "
-                "SNR, noise_floor_dbfs, and nsd_dbfs_hz are undefined.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            if return_parts:
-                return np.nan, {}
-            return np.nan
-
-        noise_power = float(np.sum(noise_spectrum))
-        noise_power = max(noise_power, 1e-30) if np.isfinite(noise_power) else np.nan
-        if return_parts:
-            return noise_power, {"legacy_wide_exclude": noise_power}
-        return noise_power
-
     if nf_method not in (0, 1, 2, 3):
-        raise ValueError(f"nf_method must be 0-4, got {nf_method}")
+        raise ValueError(f"nf_method must be 0-3, got {nf_method}")
 
     spec = _zeroed_inband_spectrum(spectrum_power, n_inband, bin_idx, side_bin)
     passband, masked, harmonic = _noise_regions(
@@ -238,18 +200,3 @@ def _estimate_noise_power(
     if return_parts:
         return noise_power, parts
     return noise_power
-
-
-def _calculate_noise_metrics(
-    signal_power: float,
-    noise_power: float,
-    sig_pwr_dbfs: float,
-    fs: float,
-    osr: int,
-    enbw: float,
-) -> tuple[float, float, float]:
-    """Calculate SNR, noise floor, NSD (NSD omits extra ENBW term; matches plotspec.m)."""
-    snr_db = 10 * np.log10(signal_power / noise_power)
-    noise_floor_dbfs = sig_pwr_dbfs - snr_db
-    nsd_dbfs_hz = noise_floor_dbfs - 10 * np.log10(fs / (2 * osr))
-    return snr_db, noise_floor_dbfs, nsd_dbfs_hz

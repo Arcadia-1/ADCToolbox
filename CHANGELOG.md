@@ -5,6 +5,46 @@ All notable changes to ADCToolbox will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Consolidated `vpp_for_target_dbfs` from the single-file `adctoolbox.utils`
+  package into `adctoolbox.fundamentals` (and top-level `adctoolbox`).
+- Streamlined root `README.md` and `python/README.md` to eliminate duplicated
+  sections, stale counts, and broken links.
+
+### Removed
+- **Breaking**: Deleted legacy pre-0.8 backward-compatibility shims so every
+  analysis has a single canonical modern API:
+  - `adctoolbox.common` module (`fit_sine` and `signal_pwr_dbfs` aliases), plus
+    the direct `signal_pwr_dbfs` alias parameter on `snr_to_nsd` / `nsd_to_snr`
+    and the legacy re-export in `adctoolbox.fundamentals.units` (use
+    `adctoolbox.fundamentals` and `psignal_dbfs`).
+  - Pre-0.8 `*_db` alias keys (`sndr_db`, `sfdr_db`, `snr_db`, `thd_db`,
+    `noise_floor_db`) on `analyze_spectrum` and `analyze_spectrum_virtuoso`
+    (use canonical `*_dbc` and `noise_floor_dbfs`).
+  - `adctoolbox.aout` legacy wrappers (`aout.analyze_spectrum`,
+    `decompose_harmonics`, `plot_error_pdf`, `plot_error_autocorr`,
+    `plot_envelope_spectrum`, `plot_error_hist_phase`, `plot_error_hist_code`,
+    `errsin_compat`, and `_errsin_compat.py`).
+  - `adctoolbox.dout` legacy wrappers (`check_bit_activity`, `check_overflow`,
+    `plot_weight_radix`, and tuple-returning `dout.calibrate_weight_sine`).
+  - `nf_method=4` (`legacy_wide_exclude`) and `spectrum/_exclude_bins.py`
+    (`nf_method` now accepts `0–3`), plus internal legacy helpers/parameters
+    (`_build_harmonic_basis_matrix`, `_get_default_side_bin(..., is_coherent=)`,
+    and unused `_calculate_noise_metrics`, `_calculate_harmonic_power_plotspec`,
+    `_integer_shift_zero_pad`).
+  - `sar_apply_mismatch` legacy helper (use `sar_apply_cap_mismatch`, passing
+    `cap_units=np.ones_like(weights)` for uniform per-weight variance).
+  - `adctoolbox.utils` single-file package (moved to `adctoolbox.fundamentals`).
+- Removed tracked `.pyc` bytecode artifacts, 4 unreferenced images in
+  `docs/images/`, 9 superseded `.mltbx` archives and `deploymentLog.html` in
+  `matlab/toolbox/`, empty root `ADCToolbox.prj`, `CD_SETUP_GUIDE.md`,
+  `docs/superpowers/`, and superseded PR validation logs
+  (`docs/experiments/2026-11-02-foreground-pr.md`, `dither-validation.md`).
+- Excluded `.DS_Store` and Numba cache files from packaged sdist/wheel trees
+  and `adctoolbox-get-examples`.
+
 ## [0.9.4] - 2026-12-31
 
 **Oversampled Calibration Hardening, Passband Noise Estimation, and Comprehensive
@@ -659,5 +699,5 @@ heights with MATLAB `plotspec.m`.
 ## Links
 
 - PyPI: https://pypi.org/project/adctoolbox/
-- GitHub: https://github.com/yourusername/ADCToolbox
-- Documentation: https://github.com/yourusername/ADCToolbox/blob/main/README.md
+- GitHub: https://github.com/Arcadia-1/ADCToolbox
+- Documentation: https://github.com/Arcadia-1/ADCToolbox/blob/main/README.md

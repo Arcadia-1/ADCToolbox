@@ -271,15 +271,15 @@ def test_ultra_low_noise_floor_preserves_nsd_with_cutoff(nf_method):
     assert with_cutoff == pytest.approx(without, abs=0.2)
 
 
-def test_fractional_osr_empty_passband_and_method4_are_undefined():
+def test_fractional_osr_empty_passband_is_undefined_and_nf_method_4_rejected():
     x = 0.5 * np.sin(2 * np.pi * 5 * np.arange(100) / 100)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         res0 = compute_spectrum(x, osr=3, cutoff_freq=0.17, assumed_sig_pwr_dbfs=0.0)
-        res4 = compute_spectrum(x, osr=3, nf_method=4, cutoff_freq=0.17)
 
     assert np.isnan(res0["plot_data"]["noise_bandwidth_bins"])
     for key in ("sndr_dbc", "enob", "snr_dbc", "noise_floor_dbfs", "nsd_dbfs_hz"):
         assert np.isnan(res0["metrics"][key]), key
-    assert np.isnan(res4["metrics"]["snr_dbc"])
-    assert np.isnan(res4["metrics"]["nsd_dbfs_hz"])
+
+    with pytest.raises(ValueError, match="nf_method must be 0-3"):
+        compute_spectrum(x, osr=3, nf_method=4, cutoff_freq=0.17)

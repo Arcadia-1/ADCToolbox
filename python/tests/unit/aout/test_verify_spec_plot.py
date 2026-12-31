@@ -7,7 +7,7 @@ Purpose: Self-verify that spec_plot correctly measures ENOB for signals
 import numpy as np
 import matplotlib.pyplot as plt
 import pytest
-from adctoolbox.aout import analyze_spectrum
+from adctoolbox import analyze_spectrum
 
 
 def test_verify_spec_plot_quantization():
@@ -35,9 +35,9 @@ def test_verify_spec_plot_quantization():
         sig_quantized = np.floor(sig * 2**nbits) / 2**nbits
 
         # Measure ENOB
-        result = analyze_spectrum(sig_quantized, show_label=False, n_thd=5, create_plot=False)
+        result = analyze_spectrum(sig_quantized, show_label=False, max_harmonic=5, create_plot=False)
         enob = result['enob']
-        sndr = result['sndr_db']
+        sndr = result['sndr_dbc']
 
         # Expected: ENOB should be close to nbits
         error = abs(enob - nbits)
@@ -72,7 +72,7 @@ def test_verify_spec_plot_sweep():
 
     for idx, nbits in enumerate(bit_sweep):
         sig_quantized = np.floor(sig * 2**nbits) / 2**nbits
-        result = analyze_spectrum(sig_quantized, show_label=False, n_thd=5, create_plot=False)
+        result = analyze_spectrum(sig_quantized, show_label=False, max_harmonic=5, create_plot=False)
         enob = result['enob']
         enob_results[idx] = enob
 

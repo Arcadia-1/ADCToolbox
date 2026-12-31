@@ -95,4 +95,4 @@ The archived full runs predate the current code: the frozen gain-fit helper has
 since changed, and the HDC tracker now holds only the mismatch coefficient when
 that estimate is unobservable or out of range, instead of rejecting the whole
 update. Their source hashes identify the archived files, not every file in the
-current tree. Current checks are recorded in [Dither validation](dither-validation.md).
+current tree; current verification runs via the repository pytest suite.

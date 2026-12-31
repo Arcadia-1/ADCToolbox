@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from adctoolbox.common import convert_cap_to_weight
+from adctoolbox.fundamentals import convert_cap_to_weight
 
 
 def test_convert_cap_to_weight_4bit_binary_cdac():

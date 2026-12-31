@@ -2,8 +2,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-from adctoolbox.dout import calibrate_weight_sine
-from adctoolbox.aout import analyze_spectrum
+from adctoolbox import analyze_spectrum, calibrate_weight_sine
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -24,11 +23,11 @@ def _calibration_kwargs_for_parity(dataset_name):
         / "freqCal_matlab.csv"
     )
     if not freq_ref.exists():
-        return {"freq": 0, "order": 5}
+        return {"freq": 0, "harmonic_order": 5}
 
     return {
         "freq": float(np.loadtxt(freq_ref, delimiter=",")),
-        "order": 5,
+        "harmonic_order": 5,
         "force_search": False,
     }
 
@@ -53,27 +52,33 @@ def _process_calibrate_weight_sine(raw_data, sub_folder, dataset_name, figures_f
     # Run calibrate_weight_sine.  For MATLAB/Python numeric parity we reuse
     # MATLAB's saved freqCal when available, so this test isolates the
     # fixed-frequency least-squares solve from auto-frequency policy.
-    weight, offset, postCal, ideal, err, freqCal = calibrate_weight_sine(
+    cal = calibrate_weight_sine(
         raw_data,
         **_calibration_kwargs_for_parity(dataset_name),
     )
+    weight = cal['weight']
+    offset = cal['offset']
+    postCal = cal['calibrated_signal']
+    ideal = cal['ideal']
+    err = cal['error']
+    freqCal = cal['refined_frequency']
 
     # Spectrum plot BEFORE calibration (using nominal weights)
     fig = plt.figure(figsize=(12, 8))
     result_pre = analyze_spectrum(
         preCal,
         show_label=True,
-        n_thd=5,
+        max_harmonic=5,
         osr=1,
         nf_method=0
     )
     ENoB_pre = result_pre['enob']
-    SNDR_pre = result_pre['sndr_db']
-    SFDR_pre = result_pre['sfdr_db']
-    SNR_pre = result_pre['snr_db']
-    THD_pre = result_pre['thd_db']
+    SNDR_pre = result_pre['sndr_dbc']
+    SFDR_pre = result_pre['sfdr_dbc']
+    SNR_pre = result_pre['snr_dbc']
+    THD_pre = result_pre['thd_dbc']
     pwr_pre = result_pre['sig_pwr_dbfs']
-    NF_pre = result_pre['noise_floor_db']
+    NF_pre = result_pre['noise_floor_dbfs']
     NSD_pre = result_pre['nsd_dbfs_hz']
     plt.title(f'Spectrum Before Calibration: {dataset_name}')
     figure_name_preCal = f"{test_name}_{dataset_name}_preCal_python.png"
@@ -85,17 +90,17 @@ def _process_calibrate_weight_sine(raw_data, sub_folder, dataset_name, figures_f
     result_post = analyze_spectrum(
         postCal,
         show_label=True,
-        n_thd=5,
+        max_harmonic=5,
         osr=1,
         nf_method=0
     )
     ENoB_post = result_post['enob']
-    SNDR_post = result_post['sndr_db']
-    SFDR_post = result_post['sfdr_db']
-    SNR_post = result_post['snr_db']
-    THD_post = result_post['thd_db']
+    SNDR_post = result_post['sndr_dbc']
+    SFDR_post = result_post['sfdr_dbc']
+    SNR_post = result_post['snr_dbc']
+    THD_post = result_post['thd_dbc']
     pwr_post = result_post['sig_pwr_dbfs']
-    NF_post = result_post['noise_floor_db']
+    NF_post = result_post['noise_floor_dbfs']
     NSD_post = result_post['nsd_dbfs_hz']
     plt.title(f'Spectrum After Calibration: {dataset_name}')
     figure_name_postCal = f"{test_name}_{dataset_name}_postCal_python.png"

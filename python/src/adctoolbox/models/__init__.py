@@ -19,7 +19,6 @@ from adctoolbox.models.sar import (
     sar_reconstruct,
     sar_ideal_weights,
     sar_apply_cap_mismatch,
-    sar_apply_mismatch,
 )
 
 __all__ = [
@@ -27,5 +26,4 @@ __all__ = [
     "sar_reconstruct",
     "sar_ideal_weights",
     "sar_apply_cap_mismatch",
-    "sar_apply_mismatch",
 ]

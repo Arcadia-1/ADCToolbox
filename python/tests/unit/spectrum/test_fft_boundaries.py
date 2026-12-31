@@ -50,6 +50,6 @@ def test_public_plot_accepts_harmonic_near_odd_length_boundary(analyze, n_fft):
         result = analyze(x, max_scale_range=[-1, 1], win_type='hann',
                          side_bin=3, max_harmonic=2, ax=ax)
         fig.canvas.draw()
-        assert np.isfinite(result['sndr_db'])
+        assert np.isfinite(result['sndr_dbc'])
     finally:
         plt.close(fig)

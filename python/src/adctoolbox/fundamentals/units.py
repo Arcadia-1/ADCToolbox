@@ -44,8 +44,6 @@ def enob_to_snr(enob):
     """Convert ENOB (bits) to ideal SNR (dB): ENOB * 6.02 + 1.76"""
     return enob * 6.02 + 1.76
 
-from adctoolbox.fundamentals.snr_nsd import nsd_to_snr, snr_to_nsd
-
 def dbm_to_vrms(dbm, z_load=50):
     """Convert dBm to Vrms (assuming load impedance z_load)"""
     power_watts = db_to_power(dbm) / 1000  # dBm to Watts
@@ -73,3 +71,12 @@ def sine_amplitude_to_power(amplitude, z_load=50):
     """
     vrms = amplitude / np.sqrt(2)
     return vrms**2 / z_load
+
+
+def vpp_for_target_dbfs(
+    vpp_current: float,
+    signal_db_measured: float,
+    signal_db_target: float = -0.5,
+) -> float:
+    """Calculate the input Vpp required to hit a target signal level (dBFS)."""
+    return vpp_current * db_to_mag(signal_db_target - signal_db_measured)

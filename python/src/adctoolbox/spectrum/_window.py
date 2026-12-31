@@ -116,16 +116,13 @@ def _create_window(win_type: str, N: int) -> tuple[np.ndarray, float, float]:
     return window_vector, window_gain, equiv_noise_bw_factor
 
 
-def _get_default_side_bin(win_type: str, is_coherent: bool | None = None) -> int:
+def _get_default_side_bin(win_type: str) -> int:
     """Get the default coherent side_bin value for a window type.
 
     Parameters
     ----------
     win_type : str
         Window type name
-    is_coherent : bool, optional
-        Ignored. Kept only for internal backward compatibility with older
-        callers.
 
     Returns
     -------

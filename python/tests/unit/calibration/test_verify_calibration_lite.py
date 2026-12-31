@@ -111,9 +111,9 @@ def _metrics_from_signals(
     )
     error_signal = calibrated_signal - ideal_signal
 
-    sndr_before = float(analyze_spectrum(codes)["sndr_db"])
+    sndr_before = float(analyze_spectrum(codes)["sndr_dbc"])
     sndr_calc = float(_snr_db(ideal_signal, error_signal))
-    sndr_after = float(analyze_spectrum(calibrated_signal)["sndr_db"])
+    sndr_after = float(analyze_spectrum(calibrated_signal)["sndr_dbc"])
 
     return LiteMetrics(
         bit_width=bit_width,

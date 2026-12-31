@@ -212,22 +212,3 @@ jobs:
           done
         env:
           MPLBACKEND: Agg
-
-      # - name: Run Metric Calculation Examples (07_calculate_metric)
-      #   run: |
-      #     cd python/src/adctoolbox/examples/07_calculate_metric
-
-      #     EXAMPLES="
-      #       exp_b01_aliasing_nyquist_zones.py
-      #       exp_b02_unit_conversions.py
-      #       exp_b03_calculate_fom.py
-      #       exp_b05_amplitudes_to_snr.py
-      #       exp_b06_convert_nsd_snr.py
-      #     "
-
-      #     for script in $EXAMPLES; do
-      #       echo "Running $script..."
-      #       python "$script" || exit 1
-      #     done
-        # env:
-        #   MPLBACKEND: Agg

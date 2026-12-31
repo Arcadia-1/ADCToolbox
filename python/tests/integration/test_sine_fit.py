@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from adctoolbox.common import fit_sine
+from adctoolbox.fundamentals import fit_sine_4param
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -17,7 +17,7 @@ def _process_fit_sine(raw_data, sub_folder, dataset_name, figures_folder, test_n
     3. Generate and save plot
     """
     # MATLAB run_sinfit uses sinfit's default refinement budget.
-    fit_result = fit_sine(raw_data, max_iterations=100, tolerance=1e-12)
+    fit_result = fit_sine_4param(raw_data, max_iterations=100, tolerance=1e-12)
     fitted_signal = fit_result['fitted_signal']
     frequency = fit_result['frequency']
     amplitude = fit_result['amplitude']
@@ -66,7 +66,7 @@ def _process_fit_sine(raw_data, sub_folder, dataset_name, figures_folder, test_n
 
 def test_fit_sine(project_root, artifact_root):
     """
-    Batch runner for fit_sine (Single Channel Version).
+    Batch runner for fit_sine_4param (Single Channel Version).
     """
     result = run_unit_test_batch(
         project_root=project_root,

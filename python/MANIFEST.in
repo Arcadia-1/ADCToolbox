@@ -6,6 +6,7 @@ include LICENSE
 graft src/adctoolbox/examples
 prune src/adctoolbox/examples/*/output
 
-# Exclude optional acceleration caches from copied examples.
+# Exclude OS metadata and optional acceleration caches from copied examples.
+global-exclude .DS_Store
 global-exclude *.py[cod]
 global-exclude *.nbi *.nbc

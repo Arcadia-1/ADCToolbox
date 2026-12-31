@@ -28,8 +28,6 @@ def run_all_comparisons(project_root):
         ("run_sinfit", "nested", {}),
 
         # AOUT tests (analog output) - MATLAB uses run_* prefix
-        ("run_errsin_phase", "nested", {}),
-        ("run_errsin_code", "nested", {}),
         ("run_plotspec", "nested", {}),
         ("run_plotphase_lms", "nested", {}),
         ("run_fitstaticnl", "nested", {}),

@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 
-from adctoolbox.common import fit_sine
-from adctoolbox.aout import plot_error_autocorr
+from adctoolbox.fundamentals import fit_sine_4param
+from adctoolbox.aout import analyze_error_autocorr
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -12,17 +12,22 @@ plt.rcParams['axes.grid'] = True
 def _process_plot_error_autocorr(raw_data, sub_folder, dataset_name, figures_folder, test_name):
     """
     Callback function to process a single file:
-    1. Calculate error data using fit_sine
+    1. Calculate error data using fit_sine_4param
     2. Run error autocorrelation analysis
     3. Save variables and plot
     """
-    # Compute error data using sineFit
-    fit_result = fit_sine(raw_data)
+    fit_result = fit_sine_4param(raw_data)
     fitted_signal = fit_result['fitted_signal']
     err_data = raw_data - fitted_signal
 
-    # Run errAutoCorrelation
-    acf, lags = plot_error_autocorr(err_data, max_lag=200, normalize=False)
+    res = analyze_error_autocorr(
+        err_data,
+        max_lag=200,
+        normalize=False,
+        input_kind="residual",
+        create_plot=False,
+    )
+    acf, lags = res['acf'], res['lags']
 
     # Create plot
     fig = plt.figure(figsize=(8, 6))

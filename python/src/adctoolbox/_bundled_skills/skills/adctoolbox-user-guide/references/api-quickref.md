@@ -112,9 +112,17 @@ from adctoolbox import (
     bin_to_freq,
     freq_to_bin,
     fold_frequency_to_nyquist,
+    vpp_for_target_dbfs,
+    sar_ideal_weights,
+    sar_apply_cap_mismatch,
+    sar_convert,
+    sar_reconstruct,
     ntf_analyzer,
 )
 ```
+
+For uniform per-weight mismatch instead of Pelgrom unit-cap scaling, pass
+`cap_units=np.ones_like(weights)` to `sar_apply_cap_mismatch`.
 
 ### Submodule Imports
 
