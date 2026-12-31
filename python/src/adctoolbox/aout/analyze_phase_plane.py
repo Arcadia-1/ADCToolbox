@@ -3,25 +3,69 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-def _estimate_circle_center(data: np.ndarray, lag: int) -> float:
+def _estimate_circle_center(data: np.ndarray, lag: int, s_primary: float) -> float:
     """Estimate robust phase-plane circle center immune to sparkles and partial cycles."""
     d_med = float(np.median(data))
     d_mad = max(float(np.median(np.abs(data - d_med))) * 1.4826, 1e-12)
+    keep_1d = np.abs(data - d_med) <= 2.2 * d_mad
+    c_fallback = float(np.mean(data[keep_1d])) if np.sum(keep_1d) >= 4 else d_med
+    if s_primary < 0.95:
+        return c_fallback
+
     u = data[:-lag] - d_med
     v = data[lag:] - d_med
-    keep = (np.abs(u) <= 5.0 * d_mad) & (np.abs(v) <= 5.0 * d_mad)
-    if np.sum(keep) < 4:
-        return d_med
-    s = u[keep] + v[keep]
-    if float(np.std(s)) < 1e-12:
-        return d_med
-    w, _, rank, _ = np.linalg.lstsq(
-        np.column_stack([s, np.ones(len(s))]), u[keep] ** 2 + v[keep] ** 2, rcond=None
-    )
-    if rank < 2:
-        return d_med
-    dc = 0.5 * float(w[0])
-    return d_med + dc if abs(dc) <= 2.0 * d_mad else d_med
+
+    def _fit_center(mask: np.ndarray) -> float | None:
+        if np.sum(mask) < 4:
+            return None
+        s = u[mask] + v[mask]
+        if float(np.std(s)) < 1e-12:
+            return None
+        w, _, rank, _ = np.linalg.lstsq(
+            np.column_stack([s, np.ones(len(s))]), u[mask] ** 2 + v[mask] ** 2, rcond=None
+        )
+        if rank < 2:
+            return None
+        dc = 0.5 * float(w[0])
+        return d_med + dc if abs(dc) <= 2.0 * d_mad else None
+
+    # Pass 1: exclude sparkles beyond clean-sine envelope before quadratic OLS
+    keep1 = (np.abs(u) <= 2.2 * d_mad) & (np.abs(v) <= 2.2 * d_mad)
+    if np.sum(keep1) < 4:
+        keep1 = (np.abs(u) <= 3.5 * d_mad) & (np.abs(v) <= 3.5 * d_mad)
+    c1 = _fit_center(keep1)
+    if c1 is None:
+        c1 = c_fallback
+
+    # Pass 2: trim radially around Pass-1 center to remove any in-envelope sparkles
+    r = np.sqrt((data[:-lag] - c1) ** 2 + (data[lag:] - c1) ** 2)
+    r_med = float(np.median(r))
+    dev = np.abs(r - r_med)
+    r_sig = max(float(np.median(dev)) * 1.4826, 1e-12)
+    keep2 = dev <= max(3.0 * r_sig, 0.05 * max(r_med, 1e-12))
+    c2 = _fit_center(keep2)
+    return c1 if c2 is None else c2
+
+
+def _estimate_dominant_freq(data: np.ndarray) -> tuple[float, int]:
+    """Estimate dominant normalized frequency from a sparkle-clipped Hann FFT."""
+    N = len(data)
+    d_med = float(np.median(data))
+    d_mad = max(float(np.median(np.abs(data - d_med))) * 1.4826, 1e-12)
+    d_clip = np.clip(data - d_med, -5.0 * d_mad, 5.0 * d_mad)
+    fft_mag = np.abs(np.fft.rfft(d_clip * np.hanning(N)))
+    fft_mag[0] = 0.0
+    peak_idx = int(np.argmax(fft_mag))
+    if 0 < peak_idx < len(fft_mag) - 1:
+        L, C, R = fft_mag[peak_idx - 1], fft_mag[peak_idx], fft_mag[peak_idx + 1]
+        if R >= L:
+            delta = (2.0 * R - C) / max(C + R, 1e-30)
+        else:
+            delta = -(2.0 * L - C) / max(C + L, 1e-30)
+        f_dom = (peak_idx + float(np.clip(delta, -0.5, 0.5))) / N
+    else:
+        f_dom = peak_idx / N
+    return f_dom, peak_idx
 
 
 def _circular_pair_mask(
@@ -55,29 +99,17 @@ def _attribute_sample_outliers(
     glitches, lag-spaced pairs, bursts, and endpoint glitches.
     """
     N = len(data)
-    c0 = _estimate_circle_center(data, primary_lag)
+    f_dom, _ = _estimate_dominant_freq(data)
+    s_primary = abs(float(np.sin(2.0 * np.pi * f_dom * primary_lag))) if f_dom > 0.0 else 0.0
+
+    c0 = _estimate_circle_center(data, primary_lag, s_primary)
     d0 = data - c0
 
     m_k, r_med_k, r_sig_k = _circular_pair_mask(d0, primary_lag, threshold)
     if not np.any(m_k):
         return np.zeros(N, dtype=bool)
 
-    # Clip gross sparkle outliers before FFT so extreme glitches cannot corrupt f_dom
-    scale = max(float(np.median(np.abs(d0))) * 1.4826, 1e-12)
-    d0_clip = np.clip(d0, -5.0 * scale, 5.0 * scale)
-    fft_mag = np.abs(np.fft.rfft(d0_clip * np.hanning(N)))
-    fft_mag[0] = 0.0
-    peak_idx = int(np.argmax(fft_mag))
-    if 0 < peak_idx < len(fft_mag) - 1:
-        L, C, R = fft_mag[peak_idx - 1], fft_mag[peak_idx], fft_mag[peak_idx + 1]
-        if R >= L:
-            delta = (2.0 * R - C) / max(C + R, 1e-30)
-        else:
-            delta = -(2.0 * L - C) / max(C + L, 1e-30)
-        f_dom = (peak_idx + float(np.clip(delta, -0.5, 0.5))) / N
-    else:
-        f_dom = peak_idx / N
-
+    s_thresh = min(0.98, 0.95 * s_primary) if s_primary >= 0.5 else 0.98
     aux_cands: list[tuple[float, int]] = []
     max_d = min(N - 1, max(12 * primary_lag, 256))
     if f_dom > 0.0:
@@ -85,7 +117,7 @@ def _attribute_sample_outliers(
             if d == primary_lag:
                 continue
             s_val = abs(float(np.sin(2.0 * np.pi * f_dom * d)))
-            if s_val >= 0.98:
+            if s_val >= s_thresh:
                 aux_cands.append((s_val, d))
     aux_cands.sort(key=lambda item: (-round(item[0], 3), item[1]))
 
@@ -152,13 +184,9 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
     
     # --- 1. Auto-Lag Calculation (Deep Search Mode) ---
     if lag == 'auto':
-        # Remove DC
-        data_ac = data - np.mean(data)
-
-        # FFT to find dominant frequency
-        # Hanning window helps with spectral leakage for non-coherent sampling
-        fft_mag = np.abs(np.fft.rfft(data_ac * np.hanning(N)))
-        peak_idx = np.argmax(fft_mag[1:]) + 1
+        # Clip extreme sparkle codes before dominant-frequency FFT so massive
+        # outliers cannot distort auto-lag selection.
+        _, peak_idx = _estimate_dominant_freq(data)
         norm_freq = peak_idx / N  # fin / fs
 
         if norm_freq <= 0:
@@ -202,6 +230,10 @@ def analyze_phase_plane(data, lag='auto', fs=1.0, detect_outliers=True, threshol
     if k <= 0 or k >= N:
         raise ValueError(f"Lag {k} must be in [1, {N - 1}] for data length {N}.")
 
+    if isinstance(threshold, (bool, np.bool_)) or (
+        isinstance(threshold, np.ndarray) and threshold.dtype == np.bool_
+    ):
+        raise ValueError(f"threshold must be finite and positive, got {threshold!r}")
     threshold_f = float(threshold)
     if not np.isfinite(threshold_f) or threshold_f <= 0.0:
         raise ValueError(f"threshold must be finite and positive, got {threshold!r}")

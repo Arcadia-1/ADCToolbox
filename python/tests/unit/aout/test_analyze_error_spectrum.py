@@ -151,7 +151,11 @@ def test_analyze_error_spectrum_unipolar_range_no_false_warning_and_scalar_equiv
             sig_huge_err, fs=Fs, frequency=freq, max_iterations=0, create_plot=False, max_scale_range=(0, 1)
         )
 
-    for bad in (0.0, -0.5, True, (1.0, 0.0), (0.0, 0.0), (0.0, 0.5, 1.0)):
+    for bad in (
+        0.0, -0.5, True, np.bool_(True), np.array(True),
+        (0, True), (False, 1.0), (0j, 1 + 0j), 1 + 0j,
+        (1.0, 0.0), (0.0, 0.0), (0.0, 0.5, 1.0),
+    ):
         with pytest.raises(ValueError, match="max_scale_range"):
             analyze_error_spectrum(
                 signal, fs=Fs, frequency=freq, max_iterations=0, create_plot=False, max_scale_range=bad

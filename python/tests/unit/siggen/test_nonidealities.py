@@ -216,6 +216,8 @@ def test_stochastic_methods_reproducible_and_isolated_from_global_rng():
         ADC_Signal_Generator(N=64, Fs=1.0, Fin=0.1, A=0.5, DC=0.0, rng=42)
     with pytest.raises(TypeError, match="boolean"):
         ADC_Signal_Generator(N=64, Fs=1.0, Fin=0.1, A=0.5, DC=0.0, seed=True)
+    with pytest.raises(TypeError, match="boolean"):
+        ADC_Signal_Generator(N=64, Fs=1.0, Fin=0.1, A=0.5, DC=0.0, seed=[True])
     with pytest.raises(TypeError, match="Generator"):
         g1.apply_jitter(rng=42)
     with pytest.raises(TypeError, match="boolean"):

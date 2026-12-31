@@ -86,6 +86,8 @@ def predict_spurs(
     fin = float(fin)
     fs = float(fs)
     full_scale = float(full_scale)
+    if not np.isfinite(fin):
+        raise ValueError(f"fin must be finite, got {fin!r}")
     if not np.isfinite(fs) or fs <= 0.0:
         raise ValueError(f"fs must be finite and positive, got {fs!r}")
     if not np.isfinite(full_scale) or full_scale <= 0.0:
@@ -96,6 +98,8 @@ def predict_spurs(
         phase = 0.0 if raw_phase is None else float(raw_phase)
     else:
         phase = float(phase)
+    if not np.isfinite(phase):
+        raise ValueError(f"phase must be finite, got {phase!r}")
 
     M = gain.size
     if M == 0:

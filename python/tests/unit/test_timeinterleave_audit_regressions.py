@@ -159,6 +159,12 @@ def test_predict_spurs_nyquist_gain_skew_and_generic_frequency():
         expected_dbc_dc = 20 * np.log10(spur_equiv / (spec_dc[0] * np.sqrt(2.0)))
         assert s["dbc"] == pytest.approx(expected_dbc_dc, abs=1e-10)
 
+    for bad_fin in (np.nan, np.inf, -np.inf):
+        with pytest.raises(ValueError, match="fin"):
+            predict_spurs(params, fs=fs, fin=bad_fin)
+    with pytest.raises(ValueError, match="phase"):
+        predict_spurs(params, fs=fs, fin=0.1, phase=np.nan)
+
 
 def test_calibrate_foreground_exact_fft_at_large_skew_and_validates_gain():
     # Large skew (0.55 samples) previously caused Richardson iteration to diverge

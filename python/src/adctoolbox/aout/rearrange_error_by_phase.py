@@ -91,9 +91,15 @@ def rearrange_error_by_phase(
             optional fit diagnostics
     """
     if known_base_noise_rms_v is not None:
-        if isinstance(known_base_noise_rms_v, (bool, np.bool_)):
+        raw_known = np.asarray(known_base_noise_rms_v)
+        if (
+            isinstance(known_base_noise_rms_v, (bool, np.bool_, complex, np.complexfloating))
+            or raw_known.dtype == np.bool_
+            or np.iscomplexobj(raw_known)
+            or raw_known.ndim > 0
+        ):
             raise ValueError(
-                f"known_base_noise_rms_v must be a non-negative float, got {known_base_noise_rms_v!r}"
+                f"known_base_noise_rms_v must be a non-negative real scalar float, got {known_base_noise_rms_v!r}"
             )
         known_base_noise_rms_v = float(known_base_noise_rms_v)
         if not np.isfinite(known_base_noise_rms_v) or known_base_noise_rms_v < 0.0:

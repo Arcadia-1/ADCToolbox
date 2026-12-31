@@ -226,8 +226,12 @@ def test_decompose_harmonic_error_explicit_full_scale_reference():
     assert polar['magnitudes_db'][0] == pytest.approx(-12.0412, abs=1e-3)
     assert time_res['magnitudes_db'][0] == pytest.approx(-12.0412, abs=1e-3)
 
-    # Invalid max_scale_range values raise ValueError (including bool and np.bool_)
-    for bad in (0.0, -1.0, True, np.bool_(True), (False, True), (1.0, 1.0), (2.0, -2.0), (0.0, 1.0, 2.0)):
+    # Invalid max_scale_range values raise ValueError (including bool, mixed-bool, 0D bool, complex)
+    for bad in (
+        0.0, -1.0, True, np.bool_(True), np.array(True),
+        (False, True), (0, True), (False, 1.0), (0j, 1 + 0j), 1 + 0j,
+        (1.0, 1.0), (2.0, -2.0), (0.0, 1.0, 2.0),
+    ):
         with pytest.raises(ValueError, match="max_scale_range"):
             decompose_harmonic_error(x_half, frequency=f, max_iterations=0, max_scale_range=bad)
 

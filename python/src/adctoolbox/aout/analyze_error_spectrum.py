@@ -12,6 +12,22 @@ from adctoolbox.fundamentals.fit_sine_4param import fit_sine_4param
 from adctoolbox.aout._fit_diagnostics import extract_fit_diagnostics
 
 
+def _contains_bool_or_complex(value) -> bool:
+    """Return True if value (or any nested element) is boolean or complex."""
+    if isinstance(value, np.ndarray):
+        if value.dtype == np.bool_ or np.iscomplexobj(value):
+            return True
+        if value.dtype == object:
+            return any(_contains_bool_or_complex(v) for v in value.ravel())
+        return False
+    if isinstance(value, (bool, np.bool_, complex, np.complexfloating)):
+        return True
+    if isinstance(value, (tuple, list)):
+        return any(_contains_bool_or_complex(v) for v in value)
+    raw = np.asarray(value)
+    return raw.dtype == np.bool_ or np.iscomplexobj(raw)
+
+
 def _resolve_residual_max_scale_range(max_scale_range):
     """Convert an ADC full-scale declaration into a centered peak amplitude for residuals.
 
@@ -24,15 +40,12 @@ def _resolve_residual_max_scale_range(max_scale_range):
     """
     if max_scale_range is None:
         return None
-    if isinstance(max_scale_range, (bool, np.bool_)):
+    if _contains_bool_or_complex(max_scale_range):
         raise ValueError(
-            f"max_scale_range must be a positive scalar peak or (min, max) pair, got {max_scale_range!r}"
+            f"max_scale_range must be a real positive scalar peak or (min, max) pair, got {max_scale_range!r}"
         )
     if np.ndim(max_scale_range) > 0:
-        raw = np.asarray(max_scale_range)
-        if raw.dtype == bool or any(isinstance(v, (bool, np.bool_)) for v in raw.ravel()):
-            raise ValueError(f"max_scale_range elements must be numeric, not bool: {max_scale_range!r}")
-        arr = raw.astype(float)
+        arr = np.asarray(max_scale_range, dtype=float)
         if arr.ndim != 1 or arr.size != 2:
             raise ValueError(
                 f"max_scale_range sequence must have 2 elements (min, max), got shape {arr.shape}"

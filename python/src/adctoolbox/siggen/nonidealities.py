@@ -39,6 +39,20 @@ class ADC_Signal_Generator:
     """
 
     @staticmethod
+    def _contains_bool(value) -> bool:
+        if isinstance(value, (bool, np.bool_)):
+            return True
+        if isinstance(value, np.ndarray):
+            if value.dtype == np.bool_:
+                return True
+            if value.dtype == object:
+                return any(ADC_Signal_Generator._contains_bool(v) for v in value.ravel())
+            return False
+        if isinstance(value, (tuple, list)):
+            return any(ADC_Signal_Generator._contains_bool(v) for v in value)
+        return False
+
+    @staticmethod
     def _validate_rng_seed(rng, seed):
         if rng is not None and seed is not None:
             raise ValueError("Pass either `rng` or `seed`, not both")
@@ -46,7 +60,7 @@ class ADC_Signal_Generator:
             raise TypeError(
                 f"rng must be a numpy.random.Generator, got {type(rng).__name__}"
             )
-        if isinstance(seed, (bool, np.bool_)):
+        if seed is not None and ADC_Signal_Generator._contains_bool(seed):
             raise TypeError("seed must not be a boolean")
 
     def __init__(self, N, Fs, Fin, A, DC, *, rng=None, seed=None):

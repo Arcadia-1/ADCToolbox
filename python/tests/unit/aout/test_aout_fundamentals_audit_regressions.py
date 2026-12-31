@@ -197,6 +197,8 @@ def test_rearrange_error_by_phase_identifiability_bounds_and_known_base_noise():
         rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=-1e-6)
     with pytest.raises(ValueError, match="known_base_noise_rms_v"):
         rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=True)
+    with pytest.raises(ValueError, match="known_base_noise_rms_v"):
+        rearrange_error_by_phase(sig_eq, norm_freq=f, known_base_noise_rms_v=np.array(True))
     with pytest.raises(ValueError, match="include_base_noise=False"):
         rearrange_error_by_phase(
             sig_eq, norm_freq=f, include_base_noise=False, known_base_noise_rms_v=1e-5
@@ -313,6 +315,33 @@ def test_analyze_phase_plane_zero_false_positives_on_hd2_clipping_and_synced_plo
         analyze_phase_plane(s_hd2, lag=8, threshold=0.0, create_plot=False)
     with pytest.raises(ValueError, match="threshold"):
         analyze_phase_plane(s_hd2, lag=8, threshold=np.nan, create_plot=False)
+    with pytest.raises(ValueError, match="threshold"):
+        analyze_phase_plane(s_hd2, lag=8, threshold=True, create_plot=False)
+
+
+def test_analyze_phase_plane_large_sparkles_and_rational_frequencies():
+    # Round-2 red-team regressions (#142):
+    # 1) Multi-amplitude sparkles (2.5*A..1e6*A) must not bias circle center or auto-lag.
+    # 2) Rational frequencies (1/5, 2/5, 3/10, 1/3, 1/6, 1/7) with max |sin| < 0.98
+    #    must still use multi-lag consensus and avoid ghost midpoints.
+    rng = np.random.default_rng(123)
+    n = np.arange(512)
+    idx_true = [50, 120, 200, 310, 420]
+    for amp in (2.5, 3.5, 4.0, 1e6):
+        s = np.sin(2 * np.pi * 17 * n / 512 + 0.2) + 1e-3 * rng.standard_normal(512)
+        s[idx_true] += amp
+        res = analyze_phase_plane(s, lag="auto", create_plot=False)
+        np.testing.assert_array_equal(res["outliers"], idx_true)
+        assert res["lag"] == 8
+
+    for f in (1 / 5, 2 / 5, 3 / 10, 1 / 3, 1 / 6, 1 / 7):
+        s_clean = np.sin(2 * np.pi * f * n + 0.13)
+        k0 = analyze_phase_plane(s_clean, lag="auto", create_plot=False)["lag"]
+        expected = [100, 100 + 2 * k0]
+        s_gl = s_clean.copy()
+        s_gl[expected] += 3.0
+        res = analyze_phase_plane(s_gl, lag="auto", create_plot=False)
+        np.testing.assert_array_equal(res["outliers"], expected)
 
 
 def test_analyze_error_autocorr_residual_mode_and_max_lag_guard():
