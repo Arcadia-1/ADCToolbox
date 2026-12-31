@@ -1,6 +1,7 @@
 %% Run digital output (dout) unit tests
 
 run_bitact
+run_cdacwgt_examples
 run_plotwgt_radix_shape
 run_wscaling
 
