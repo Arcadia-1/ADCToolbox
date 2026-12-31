@@ -122,15 +122,3 @@ def fractional_delay_farrow(
         src_end = n_end - D_int + P
         out[n_start:n_end] = full[src_start:src_end]
     return out
-
-
-def _integer_shift_zero_pad(x: np.ndarray, D: int) -> np.ndarray:
-    """Shift ``x`` by ``D`` samples with zero-padded boundaries (no wrap-around)."""
-    if D == 0:
-        return x.copy()
-    y = np.zeros_like(x)
-    if D > 0:
-        y[D:] = x[:-D]
-    else:
-        y[:D] = x[-D:]
-    return y

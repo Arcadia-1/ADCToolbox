@@ -43,7 +43,7 @@ def test_compute_spectrum_returns_nan_noise_metrics_when_no_noise_bins():
             win_type='rectangular',
             side_bin=0,
             max_harmonic=5,
-            nf_method=4,
+            nf_method=3,
         )
 
     metrics = result['metrics']

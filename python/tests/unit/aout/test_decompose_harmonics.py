@@ -7,7 +7,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
 from adctoolbox import analyze_decomposition_polar, analyze_decomposition_time
-from adctoolbox.aout import decompose_harmonic_error, decompose_harmonics
+from adctoolbox.aout import decompose_harmonic_error
 
 
 # Create output directory for test figures
@@ -121,25 +121,6 @@ def test_decomposition_wrappers_forward_frequency_options():
     assert polar_result['fundamental_freq'] == pytest.approx(freq)
     assert time_result['residual_rms'] < 1e-12
     assert polar_result['residual_rms'] < 1e-12
-
-
-def test_legacy_decompose_harmonics_uses_provided_frequency():
-    """The legacy freq argument should drive decomposition instead of being ignored."""
-    signal, freq = _clean_harmonic_signal()
-
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        fundamental, other, harmonic, noise = decompose_harmonics(
-            signal,
-            freq=freq,
-            harmonic=2,
-            disp=0,
-        )
-
-    runtime_warnings = [w for w in records if issubclass(w.category, RuntimeWarning)]
-    assert runtime_warnings == []
-    assert fundamental.shape == other.shape == harmonic.shape == noise.shape == signal.shape
-    assert np.std(noise) < 1e-12
 
 
 def test_decompose_harmonic_error_fit_options_reduce_near_dc_residual():

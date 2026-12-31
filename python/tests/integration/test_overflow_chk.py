@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from adctoolbox.dout import calibrate_weight_sine, check_overflow
+from adctoolbox import analyze_overflow, calibrate_weight_sine
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -13,27 +13,27 @@ def _process_check_overflow(raw_data, sub_folder, dataset_name, figures_folder, 
     """
     Callback function to process a single file:
     1. Run foreground calibration to get calibrated weights
-    2. Run check_overflow to get overflow statistics
+    2. Run analyze_overflow to get overflow statistics
     3. Create visualization plot
     4. Save variables and plot
     """
     # Match MATLAB run_ovfchk.m: wcalsin(read_data) uses automatic frequency
     # search with the default fundamental-only calibration model.
-    weight, _, _, _, _, _ = calibrate_weight_sine(
+    weight = calibrate_weight_sine(
         raw_data,
         freq=0,
-        order=1,
+        harmonic_order=1,
         frequency_policy="matlab",
-    )
+    )['weight']
 
-    # Run check_overflow and get overflow statistics
-    range_min, range_max, ovf_percent_zero, ovf_percent_one = check_overflow(
-        raw_data, weight, ofb=None, disp=False
+    # Run analyze_overflow and get overflow statistics
+    range_min, range_max, ovf_percent_zero, ovf_percent_one = analyze_overflow(
+        raw_data, weight, ofb=None, create_plot=False
     )
 
     # Create visualization plot
     fig = plt.figure(figsize=(10, 6))
-    check_overflow(raw_data, weight, ofb=None, disp=True)
+    analyze_overflow(raw_data, weight, ofb=None, create_plot=True)
     plt.title(f'Overflow Check: {dataset_name}')
 
     # Save outputs
@@ -49,7 +49,7 @@ def _process_check_overflow(raw_data, sub_folder, dataset_name, figures_folder, 
 
 def test_check_overflow(project_root, artifact_root):
     """
-    Batch runner for check_overflow function.
+    Batch runner for analyze_overflow function.
     Tests overflow detection by analyzing bit segment residue distributions.
     """
     result = run_unit_test_batch(

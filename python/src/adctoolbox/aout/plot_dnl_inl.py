@@ -46,7 +46,7 @@ def plot_dnl_inl(
         Pre-made axes tuple (dnl_ax, inl_ax). If provided, uses these directly.
     ax : matplotlib.axes.Axes, optional
         Single axis to split into 2 rows (auto-nested GridSpec). If None and axes=None, uses current axis.
-    color_dnl : str, default='r'
+    color_dnl : str, default='b'
         Color for DNL plot
     color_inl : str, default='b'
         Color for INL plot

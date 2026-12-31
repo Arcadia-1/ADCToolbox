@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 
-from adctoolbox.common import estimate_frequency
-from adctoolbox.aout import decompose_harmonics
+from adctoolbox.fundamentals import estimate_frequency
+from adctoolbox.aout import analyze_decomposition_time
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -19,8 +19,17 @@ def _process_decompose_harmonics(raw_data, sub_folder, dataset_name, figures_fol
     # Find input frequency
     re_fin = estimate_frequency(raw_data)
 
-    # Run decompose_harmonics (creates a figure when disp=1)
-    fundamental_signal, total_error, harmonic_error, residual_error = decompose_harmonics(raw_data, re_fin, 10, 1)
+    result = analyze_decomposition_time(
+        raw_data,
+        harmonic=10,
+        frequency=re_fin,
+        max_iterations=0,
+        create_plot=True,
+    )
+    fundamental_signal = result['fundamental_signal']
+    harmonic_error = result['harmonic_signal']
+    residual_error = result['noise_residual']
+    total_error = harmonic_error + residual_error
 
     # Get the figure and add title
     fig = plt.gcf()

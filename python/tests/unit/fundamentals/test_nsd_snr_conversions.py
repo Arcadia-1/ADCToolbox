@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from adctoolbox.common import snr_to_nsd, nsd_to_snr
+from adctoolbox.fundamentals import snr_to_nsd, nsd_to_snr
 
 
 class TestNsdSnrConversions:
@@ -13,7 +13,7 @@ class TestNsdSnrConversions:
         snr_db = 80
         fs = 1e6
         osr = 1
-        nsd = snr_to_nsd(snr_db, fs, signal_pwr_dbfs=0, osr=osr)
+        nsd = snr_to_nsd(snr_db, fs, psignal_dbfs=0, osr=osr)
 
         # For OSR=1, BW = fs/2 = 500 kHz
         # NSD = 0 - 80 - 10*log10(500000) = -136.99 dBFS/Hz
@@ -25,7 +25,7 @@ class TestNsdSnrConversions:
         nsd_dbfs_hz = -140
         fs = 10e6
         osr = 1
-        snr = nsd_to_snr(nsd_dbfs_hz, fs, signal_pwr_dbfs=0, osr=osr)
+        snr = nsd_to_snr(nsd_dbfs_hz, fs, psignal_dbfs=0, osr=osr)
 
         # For OSR=1, BW = fs/2 = 5 MHz
         # SNR = 0 - (-140 + 10*log10(5e6)) = 73.01 dB
@@ -37,7 +37,7 @@ class TestNsdSnrConversions:
         snr_db = 80
         fs = 1e6
         osr = 256
-        nsd = snr_to_nsd(snr_db, fs, signal_pwr_dbfs=0, osr=osr)
+        nsd = snr_to_nsd(snr_db, fs, psignal_dbfs=0, osr=osr)
 
         # For OSR=256, BW = fs/(2*256) = 1953.125 Hz
         # NSD = 0 - 80 - 10*log10(1953.125) = -112.91 dBFS/Hz
@@ -50,7 +50,7 @@ class TestNsdSnrConversions:
         nsd_dbfs_hz = -140
         fs = 10e6
         osr = 256
-        snr = nsd_to_snr(nsd_dbfs_hz, fs, signal_pwr_dbfs=0, osr=osr)
+        snr = nsd_to_snr(nsd_dbfs_hz, fs, psignal_dbfs=0, osr=osr)
 
         # For OSR=256, BW = fs/(2*256) = 19531.25 Hz
         # SNR = 0 - (-140 + 10*log10(19531.25)) = 97.09 dB
@@ -87,8 +87,8 @@ class TestNsdSnrConversions:
         osr = 1
         signal_pwr_dbfs = -6  # -6 dBFS signal
 
-        nsd = snr_to_nsd(snr_db, fs, signal_pwr_dbfs=signal_pwr_dbfs, osr=osr)
-        snr_recovered = nsd_to_snr(nsd, fs, signal_pwr_dbfs=signal_pwr_dbfs, osr=osr)
+        nsd = snr_to_nsd(snr_db, fs, psignal_dbfs=signal_pwr_dbfs, osr=osr)
+        snr_recovered = nsd_to_snr(nsd, fs, psignal_dbfs=signal_pwr_dbfs, osr=osr)
 
         assert np.isclose(snr_db, snr_recovered, rtol=1e-10)
 

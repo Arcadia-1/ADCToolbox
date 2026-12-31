@@ -58,10 +58,10 @@ def analyze_error_envelope_spectrum(signal, fs=1, frequency=None, create_plot: b
     result : dict
         Dictionary with keys:
         - 'enob': Effective Number of Bits
-        - 'sndr_db': Signal-to-Noise and Distortion Ratio (dB)
-        - 'sfdr_db': Spurious-Free Dynamic Range (dB)
-        - 'snr_db': Signal-to-Noise Ratio (dB)
-        - 'thd_db': Total Harmonic Distortion (dB)
+        - 'sndr_dbc': Signal-to-Noise and Distortion Ratio (dBc)
+        - 'sfdr_dbc': Spurious-Free Dynamic Range (dBc)
+        - 'snr_dbc': Signal-to-Noise Ratio (dBc)
+        - 'thd_dbc': Total Harmonic Distortion (dBc)
         - 'sig_pwr_dbfs': Signal power (dBFS)
         - 'noise_floor_dbfs': Noise floor (dBFS)
         - 'error_signal': Error signal (signal - fitted sine)

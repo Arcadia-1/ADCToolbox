@@ -101,8 +101,6 @@ def snr_to_nsd(
     fs: float,
     osr: float = 1.0,
     psignal_dbfs: float = 0.0,
-    *,
-    signal_pwr_dbfs: float | None = None,
 ) -> float | np.ndarray:
     """Convert Signal-to-Noise Ratio (SNR) to Noise Spectral Density (NSD).
 
@@ -146,8 +144,6 @@ def snr_to_nsd(
     >>> print(f"NSD = {nsd:.2f} dBFS/Hz")
     NSD = -122.99 dBFS/Hz
     """
-    if signal_pwr_dbfs is not None:
-        psignal_dbfs = signal_pwr_dbfs
     if not np.isfinite(fs) or fs <= 0:
         raise ValueError(f"fs must be finite and positive, got {fs}")
     if not np.isfinite(osr) or osr <= 0:
@@ -192,8 +188,6 @@ def nsd_to_snr(
     fs: float,
     osr: float = 1.0,
     psignal_dbfs: float = 0.0,
-    *,
-    signal_pwr_dbfs: float | None = None,
 ) -> float | np.ndarray:
     """Convert Noise Spectral Density (NSD) to Signal-to-Noise Ratio (SNR).
 
@@ -237,8 +231,6 @@ def nsd_to_snr(
     >>> print(f"SNR = {snr:.2f} dB")
     SNR = 70.01 dB
     """
-    if signal_pwr_dbfs is not None:
-        psignal_dbfs = signal_pwr_dbfs
     if not np.isfinite(fs) or fs <= 0:
         raise ValueError(f"fs must be finite and positive, got {fs}")
     if not np.isfinite(osr) or osr <= 0:

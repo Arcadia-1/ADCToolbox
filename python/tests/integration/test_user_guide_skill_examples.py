@@ -375,6 +375,8 @@ def test_api_quickref_flat_imports_resolve():
         db_to_mag, mag_to_db, db_to_power, power_to_db,
         snr_to_enob, enob_to_snr, snr_to_nsd, nsd_to_snr,
         bin_to_freq, freq_to_bin, fold_frequency_to_nyquist,
+        vpp_for_target_dbfs,
+        sar_ideal_weights, sar_apply_cap_mismatch, sar_convert, sar_reconstruct,
         ifilter, ntf_analyzer, ntfperf, perfosr,
     )
     # Each should be a callable / class

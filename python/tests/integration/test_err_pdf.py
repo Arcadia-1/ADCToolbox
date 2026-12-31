@@ -1,8 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from adctoolbox.common import fit_sine
-from adctoolbox.aout import plot_error_pdf
+from adctoolbox.aout import analyze_error_pdf
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -13,20 +12,21 @@ plt.rcParams['axes.grid'] = True
 def _process_plot_error_pdf(raw_data, sub_folder, dataset_name, figures_folder, test_name):
     """
     Callback function to process a single file:
-    1. Calculate error data using fit_sine
-    2. Run plot_error_pdf analysis
-    3. Save variables and plot
-
-    NOTE: Both Python plot_error_pdf and MATLAB errpdf now take raw signal
-    and compute error internally (MATLAB was updated to match Python).
+    1. Run analyze_error_pdf analysis on raw signal
+    2. Save variables and plot
     """
-    # Run plot_error_pdf with raw data (Python's design)
-    # Now matches MATLAB interface (both take raw signal)
-    noise_lsb, mu, sigma, KL_divergence, x, fx, gauss_pdf = plot_error_pdf(
+    result = analyze_error_pdf(
         raw_data,
-        resolution=12,  # Match MATLAB resolution
-        full_scale=np.max(raw_data) - np.min(raw_data)
+        resolution=12,
+        full_scale=np.max(raw_data) - np.min(raw_data),
+        create_plot=False,
     )
+    mu = result['mu']
+    sigma = result['sigma']
+    KL_divergence = result['kl_divergence']
+    x = result['x']
+    fx = result['pdf']
+    gauss_pdf = result['gauss_pdf']
 
     # Create plot
     plt.figure(figsize=(12, 8))

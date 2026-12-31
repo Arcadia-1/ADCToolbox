@@ -175,35 +175,6 @@ def _calculate_harmonic_power(
     return thd_power, harmonic_powers, collided_harmonics
 
 
-def _calculate_harmonic_power_plotspec(
-    power_spectrum: np.ndarray,
-    harmonic_bins: np.ndarray,
-    fundamental_bin: int,
-    side_bin: int,
-    max_harmonic: int,
-) -> tuple[float, np.ndarray, list]:
-    """THD/HD like MATLAB plotspec: single FFT bin per harmonic, sum for THD."""
-    if max_harmonic < 2:
-        return 1e-30, np.zeros(0, dtype=float), []
-    collided_harmonics: list[int] = []
-    harmonic_powers = np.full(max_harmonic - 1, 1e-30)
-    thd_power = 0.0
-
-    for harmonic_index in range(max_harmonic - 1):
-        harmonic_order = harmonic_index + 2
-        h_bin = int(harmonic_bins[harmonic_index])
-        if abs(h_bin - fundamental_bin) <= 2 * side_bin:
-            collided_harmonics.append(harmonic_order)
-            continue
-        if h_bin <= side_bin:
-            continue
-        p = float(power_spectrum[h_bin])
-        harmonic_powers[harmonic_index] = max(p, 1e-30)
-        thd_power += p
-
-    return max(thd_power, 1e-30), harmonic_powers, collided_harmonics
-
-
 def _extract_highest_spur(
     spectrum_power: np.ndarray,
     side_bin: int,

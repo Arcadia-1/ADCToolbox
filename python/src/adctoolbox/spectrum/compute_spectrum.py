@@ -63,8 +63,7 @@ def compute_spectrum(
     nf_method
         Noise estimate behind ``snr_dbc``, ``noise_floor_dbfs`` and
         ``nsd_dbfs_hz``: 0=auto (default, the median of 1, 2 and the direct
-        part of 3), 1=median, 2=trimmed mean, 3=exclude harmonics,
-        4=legacy wide harmonic exclusion.
+        part of 3), 1=median, 2=trimmed mean, 3=exclude harmonics.
 
         1 and 2 scale a robust per-bin level to the whole passband; they
         assume a flat floor of random noise and ignore spurs. 3 sums all

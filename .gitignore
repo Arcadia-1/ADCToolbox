@@ -87,16 +87,6 @@ coverage.xml
 .hypothesis/
 .pytest_cache/
 
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-python/.pytest_cache/
-python/adctoolbox.egg-info/
-
-
-
-
 # Translations
 *.mo
 *.pot

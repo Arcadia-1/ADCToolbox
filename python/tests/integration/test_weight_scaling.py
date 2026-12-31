@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 
-from adctoolbox.dout import calibrate_weight_sine, plot_weight_radix
+from adctoolbox import analyze_weight_radix, calibrate_weight_sine
 from tests._utils import save_variable, save_fig
 from tests.unit._runner import run_unit_test_batch
 from tests import config
@@ -16,13 +16,10 @@ def _process_plot_weight_radix(raw_data, sub_folder, dataset_name, figures_folde
     3. Save radix and weight_cal variables
     4. Save plot
     """
-    # Run calibrate_weight_sine to get calibrated weights
-    weight_cal, offset, k_static, residual, cost, freq_cal = calibrate_weight_sine(
-        raw_data, freq=0, order=5)
+    weight_cal = calibrate_weight_sine(raw_data, freq=0, harmonic_order=5)['weight']
 
-    # Run plot_weight_radix tool
     fig = plt.figure(figsize=(8, 6))
-    radix = plot_weight_radix(weight_cal)
+    radix = analyze_weight_radix(weight_cal)['radix']
     plt.gca().tick_params(labelsize=16)
 
     # Save figure

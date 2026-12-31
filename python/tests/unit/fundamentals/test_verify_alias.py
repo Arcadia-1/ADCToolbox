@@ -6,7 +6,7 @@ Purpose: Self-verify that alias function correctly computes frequency folding
 """
 import numpy as np
 import pytest
-from adctoolbox.common import fold_frequency_to_nyquist
+from adctoolbox.fundamentals import fold_frequency_to_nyquist
 
 
 def test_verify_alias_basic():

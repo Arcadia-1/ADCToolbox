@@ -13,7 +13,7 @@ A comprehensive MATLAB toolbox for ADC (Analog-to-Digital Converter) testing, ch
   - [Spectral Analysis](#spectral-analysis)
   - [Signal Fitting and Frequency Analysis](#signal-fitting-and-frequency-analysis)
   - [Calibration Functions](#calibration-functions)
-  - [Linearity Analysis](#linearity-analysis)
+  - [Linearity and Error Analysis](#linearity-and-error-analysis)
   - [Noise Transfer Function Analysis](#noise-transfer-function-analysis)
   - [Shortcut Functions](#shortcut-functions)
   - [Utility Functions](#utility-functions)
@@ -1274,16 +1274,6 @@ matlab/
 │   └── toolbox.ignore
 ├── toolbox/                 # Packaged toolbox files
 │   ├── ADCToolbox_1v32.mltbx  # Latest toolbox package
-│   ├── ADCToolbox_1v31.mltbx  # Previous versions
-│   ├── ADCToolbox_1v30.mltbx
-│   ├── ADCToolbox_1v21.mltbx
-│   ├── ADCToolbox_1v2.mltbx
-│   ├── ADCToolbox_1v1.mltbx
-│   ├── ADCToolbox_1v0.mltbx
-│   ├── ADCToolbox_0v12.mltbx
-│   ├── ADCToolbox_0v11.mltbx
-│   ├── ADCToolbox_0v1.mltbx
-│   ├── deploymentLog.html
 │   └── icon.png
 └── .gitignore
 ```
@@ -1327,7 +1317,7 @@ bitchk(bits, weight);
 % Test at multiple frequencies
 for fin = test_frequencies
     bin = findbin(fs, fin, N);
-    [enob(i), sndr(i)] = specplot(data{i}, fs, maxCode, 'disp', false);
+    [enob(i), sndr(i)] = plotspec(data{i}, fs, maxCode, 'disp', false);
 end
 plot(test_frequencies, enob);
 ```
@@ -1461,8 +1451,8 @@ For questions, issues, or feature requests, please contact jielu@tsinghua.edu.cn
 ## See Also
 
 - Python implementation: `../python/` - Python port of ADC analysis tools
-- Documentation: `../doc/` - Additional documentation and theory (in progress)
-- Test datasets: `../dataset/` - Example ADC captures for testing
+- Interactive illustrations: https://circuits-and-systems.tokenzhang.com/
+- Reference datasets: `../reference_dataset/` - Example ADC captures for testing
 
 ---
 

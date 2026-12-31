@@ -40,8 +40,8 @@ Modules:
 
 Other Common Functions:
 -----------------------
->>> from adctoolbox import fit_sine_4param, calibrate_weight_sine
->>> from adctoolbox import analyze_error_by_phase, compute_spectrum
+>>> from adctoolbox import fit_sine_4param, calibrate_weight_sine, analyze_error_by_phase
+>>> from adctoolbox.spectrum import compute_spectrum
 """
 
 __version__ = '0.9.4'
@@ -90,6 +90,7 @@ from .fundamentals import (
     dbm_to_mw,
     mw_to_dbm,
     sine_amplitude_to_power,
+    vpp_for_target_dbfs,
     fit_sine_4param,
     calculate_walden_fom,
     calculate_schreier_fom,
@@ -120,6 +121,7 @@ _export('vrms_to_dbm', vrms_to_dbm)
 _export('dbm_to_mw', dbm_to_mw)
 _export('mw_to_dbm', mw_to_dbm)
 _export('sine_amplitude_to_power', sine_amplitude_to_power)
+_export('vpp_for_target_dbfs', vpp_for_target_dbfs)
 _export('calculate_walden_fom', calculate_walden_fom)
 _export('calculate_schreier_fom', calculate_schreier_fom)
 _export('calculate_thermal_noise_limit', calculate_thermal_noise_limit)
@@ -272,14 +274,12 @@ from .models import (
     sar_reconstruct,
     sar_ideal_weights,
     sar_apply_cap_mismatch,
-    sar_apply_mismatch,
 )
 
 _export('sar_convert', sar_convert)
 _export('sar_reconstruct', sar_reconstruct)
 _export('sar_ideal_weights', sar_ideal_weights)
 _export('sar_apply_cap_mismatch', sar_apply_cap_mismatch)
-_export('sar_apply_mismatch', sar_apply_mismatch)
 
 # ======================================================================
 # Submodules (for explicit imports like: from adctoolbox.aout import ...)

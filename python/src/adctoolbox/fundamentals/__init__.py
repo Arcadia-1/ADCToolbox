@@ -28,7 +28,8 @@ from .units import (
     snr_to_enob, enob_to_snr,
     dbm_to_vrms, vrms_to_dbm,
     dbm_to_mw, mw_to_dbm,
-    sine_amplitude_to_power
+    sine_amplitude_to_power,
+    vpp_for_target_dbfs,
 )
 
 # FOM/Performance metrics
@@ -75,4 +76,5 @@ __all__ = [
     'dbm_to_mw',
     'mw_to_dbm',
     'sine_amplitude_to_power',
+    'vpp_for_target_dbfs',
 ]
