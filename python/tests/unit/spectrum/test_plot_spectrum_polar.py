@@ -70,3 +70,29 @@ def test_analyze_spectrum_polar_harmonic_controls_compute_depth():
     metrics = analyze_spectrum_polar(signal, fs=fs, harmonic=10, create_plot=False)
 
     assert len(metrics["harmonics_dbc"]) == 9
+
+
+def test_analyze_spectrum_polar_returns_metrics_dict_contract():
+    # Issue #143: lock the public return contract (metrics dict, matching analyze_spectrum)
+    n_fft = 2**12
+    fs = 100e6
+    fin = 37 / n_fft * fs
+    signal = 0.8 * np.sin(2 * np.pi * fin * np.arange(n_fft) / fs)
+
+    result = analyze_spectrum_polar(signal, fs=fs, create_plot=False)
+
+    assert isinstance(result, dict)
+    assert "metrics" not in result
+    assert "plot_data" not in result
+    expected_keys = {
+        "enob",
+        "sndr_dbc",
+        "sfdr_dbc",
+        "snr_dbc",
+        "thd_dbc",
+        "sig_pwr_dbfs",
+        "noise_floor_dbfs",
+        "nsd_dbfs_hz",
+        "harmonics_dbc",
+    }
+    assert expected_keys.issubset(result.keys())
