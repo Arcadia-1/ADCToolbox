@@ -28,8 +28,31 @@ def test_analyze_overflow_negative_zero_weights_and_ofb_validation():
         warnings.simplefilter("always")
         rmin_z, rmax_z, oz, oo = analyze_overflow(bits, [4.0, 2.0, 0.0], create_plot=False)
     assert not caught
-    assert np.isnan(rmin_z[2]) and np.isnan(rmax_z[2])
-    assert oz[2] == 0.0 and oo[2] == 0.0
+    # Issue #163: zero suffix weight matches MATLAB bitchk.m (residue=0, 100% underflow, 0% overflow)
+    assert rmin_z[2] == 0.0 and rmax_z[2] == 0.0
+    assert oz[2] == 100.0 and oo[2] == 0.0
+    assert np.all(np.isfinite(rmin_z)) and np.all(np.isfinite(rmax_z))
+
+    # Tracing ofb=1 on a zero-weight LSB column must plot non-empty underflow highlights
+    # and a continuous finite red min/max envelope.
+    rng = np.random.default_rng(0)
+    bits6 = (rng.random((200, 6)) > 0.5).astype(int)
+    w6 = np.array([32.0, 16.0, 8.0, 4.0, 2.0, 0.0])
+    fig_z, ax_z = plt.subplots()
+    rmin6, rmax6, pz6, po6 = analyze_overflow(bits6, w6, ofb=1, create_plot=True, ax=ax_z)
+    assert rmin6[5] == 0.0 and rmax6[5] == 0.0
+    assert pz6[5] == 100.0 and po6[5] == 0.0
+    assert np.all(np.isfinite(rmin6)) and np.all(np.isfinite(rmax6))
+    assert any(len(col.get_offsets()) == 200 for col in ax_z.collections)
+    assert all(np.all(np.isfinite(line.get_ydata())) for line in ax_z.lines)
+    plt.close(fig_z)
+
+    # All-zero and cancelling suffix weights also match MATLAB bitchk.m without NaNs
+    for w_deg, idx_zero in (([0.0, 0.0, 0.0], 0), ([4.0, 2.0, -2.0], 1)):
+        rmin_d, rmax_d, pz_d, po_d = analyze_overflow(bits, w_deg, create_plot=False)
+        assert rmin_d[idx_zero] == 0.0 and rmax_d[idx_zero] == 0.0
+        assert pz_d[idx_zero] == 100.0 and po_d[idx_zero] == 0.0
+        assert np.all(np.isfinite(rmin_d)) and np.all(np.isfinite(rmax_d))
 
     for bad_ofb in (0, 4, -1):
         with pytest.raises(ValueError, match="ofb"):

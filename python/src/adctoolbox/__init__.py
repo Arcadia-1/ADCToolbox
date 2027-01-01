@@ -27,7 +27,7 @@ Submodules (for specialized, low-level, and conversion utilities):
 - ``adctoolbox.toolset``: multi-panel AOUT / DOUT diagnostic dashboards
 """
 
-__version__ = '0.9.4'
+__version__ = '0.10.0'
 
 # Submodules
 from . import (

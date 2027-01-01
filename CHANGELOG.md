@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **TI-ADC background calibration** (`adctoolbox.timeinterleave` & top-level):
+- **TI-ADC background calibration** (`adctoolbox.timeinterleave`):
   `estimate_skew_direction_mad` (blind cumulative-MAD skew polarity detector),
   `estimate_skew_msd` (quantitative MSD + Parseval spectral-slope timing-skew
   estimator across the first Nyquist zone), and `TIBackgroundCalibrator`
@@ -21,11 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and ramp histograms (or precomputed INL/DNL arrays) in both full-code and
   least-squares piecewise-linear compressed LUT modes, plus
   `12_foreground/exp_cal12_inl_lut_calibration.py`.
-- **Multi-bit DAC DEM / DWA mismatch shaping** (`adctoolbox.oversampling` &
-  top-level): `dem_select` (`thermometer`, `random`, `dwa`, `bidwa`,
-  `filo_dwa`, `rdwa`, `vq1`, `vq2`), `dwa_select`, and `dac_mismatch_output`
-  using ADCToolbox's standard `(N, M)` matrix layout, plus
-  `10_oversampling/exp_o06_dwa_dem_vs_calibration.py` comparing DEM shaping
+- **Multi-bit DAC DEM / DWA mismatch shaping** (`adctoolbox.oversampling`;
+  `dem_select` also exported at top-level): `dem_select` (`thermometer`,
+  `random`, `dwa`, `bidwa`, `filo_dwa`, `rdwa`, `vq1`, `vq2`), `dwa_select`,
+  and `dac_mismatch_output` using ADCToolbox's standard `(N, M)` matrix layout,
+  plus `10_oversampling/exp_o06_dwa_dem_vs_calibration.py` comparing DEM shaping
   against oversampled digital weight calibration in a closed-loop 2nd-order DSM.
 - **Split-ADC blind background bit-weight calibration** (`adctoolbox.calibration`
   & top-level): `calibrate_weight_split_adc` (batch constrained KKT solver with
@@ -34,6 +34,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plus `11_calibration/exp_cal13_split_adc_background.py`.
 
 ### Changed
+- **Breaking (top-level export surface)**: Streamlined `adctoolbox.__all__`
+  from 95 symbols (8 submodules + 87 functions/classes) to 41 symbols (all 10
+  submodules plus 31 core everyday workflow entrypoints) and bumped package
+  version to `0.10.0`. Specialized,
+  low-level, and unit-conversion symbols remain exported from their canonical
+  submodules (`adctoolbox.fundamentals`, `adctoolbox.spectrum`,
+  `adctoolbox.aout`, `adctoolbox.dout`, `adctoolbox.calibration`,
+  `adctoolbox.oversampling`, `adctoolbox.timeinterleave`, `adctoolbox.models`).
+- `sweep_performance_vs_osr`: changed `mask_leakage` default to `False`
+  (strictly matching MATLAB `perfosr.m` so real low-frequency `1/f` noise,
+  drift, and in-band spurs are never masked; pass `mask_leakage=True`
+  explicitly for high-order delta-sigma modulators with strong out-of-band
+  noise-induced sine-fit leakage).
+- `analyze_overflow`: aligned zero-weight suffix handling (`sum(weight[ii:]) == 0`)
+  with MATLAB `bitchk.m` (setting residue and min/max envelope to `0.0` with
+  `100%` underflow / `0%` overflow instead of silent `NaN`s and `0% / 0%`).
 - Made all 10 calibration and foreground example scripts (`exp_cal01`–`exp_cal11`
   under `examples/11_calibration/` and `examples/12_foreground/`) runnable with
   zero CLI arguments using fast single-seed defaults (refreshing `output/<name>/`
@@ -43,11 +59,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   explicitly. All 80 `exp_*.py` examples across the repository now run out of
   the box with zero arguments.
 - Consolidated `vpp_for_target_dbfs` from the single-file `adctoolbox.utils`
-  package into `adctoolbox.fundamentals` (and top-level `adctoolbox`).
-- Streamlined root `README.md` and `python/README.md` to eliminate duplicated
-  sections, stale counts, and broken links.
+  package into `adctoolbox.fundamentals`.
+- Consolidated 10 sprawling experiment prose logs under `examples/11_calibration/`
+  and `examples/12_foreground/` into concise per-directory `README.md` guides,
+  slimmed `matlab/README.md` and `matlab/README.zh-CN.md` to concise function
+  indexes, streamlined root `README.md` and `python/README.md`, and updated
+  `adctoolbox-get-examples` to skip generated `output/` directories.
 
 ### Removed
+- **Breaking**: Deleted Python thin MATLAB-alias shells
+  `adctoolbox.ntfperf` / `adctoolbox.oversampling.ntfperf` and
+  `adctoolbox.perfosr` / `adctoolbox.oversampling.perfosr` (use
+  `adctoolbox.ntf_analyzer(..., grid_policy='matlab')` and
+  `adctoolbox.sweep_performance_vs_osr(...)`; MATLAB `matlab/src/ntfperf.m` and
+  `matlab/src/perfosr.m` remain intact). Renamed
+  `10_oversampling/exp_o03_ntfperf_perfosr.py` to
+  `10_oversampling/exp_o03_ntf_and_osr_sweep.py`.
+- **Breaking**: Removed 16 deprecated MATLAB wrapper scripts in
+  `matlab/src/legacy/` (promoting active `bitact.m` and `bitsweep.m` to
+  `matlab/src/`) and quarantined `matlab/src/dumped/` to
+  `matlab/tests/legacy_ref/` so `setupLib.m` keeps user MATLAB paths clean.
 - **Breaking**: Deleted legacy pre-0.8 backward-compatibility shims so every
   analysis has a single canonical modern API:
   - `adctoolbox.common` module (`fit_sine` and `signal_pwr_dbfs` aliases), plus

@@ -33,7 +33,7 @@ def sweep_performance_vs_osr(
     ax: plt.Axes | None = None,
     logscale: bool = True,
     smooth: int | None = None,
-    mask_leakage: bool | str = "auto",
+    mask_leakage: bool = False,
 ) -> dict:
     """
     Sweep ADC performance metrics versus oversampling ratio.
@@ -56,17 +56,17 @@ def sweep_performance_vs_osr(
     smooth : int, optional
         Half-width used for local SNDR slope estimation. Default matches the
         local MATLAB-style heuristic.
-    mask_leakage : {'auto', False, True}, default='auto'
-        Controls masking of residual DC (bins 0..1) and fundamental-lobe
-        sine-fit leakage in the residual spectrum:
+    mask_leakage : bool, default=False
+        Whether to zero out residual DC (bins 0..1) and fundamental-lobe
+        (``fund_bin ± 3``) sine-fit leakage in the residual spectrum:
 
-        - ``'auto'`` (default): mask only when residual DC or fundamental-lobe
-          energy is a clear fit-leakage spike (> 25x local median floor, as in
-          high-order delta-sigma modulators with strong out-of-band noise). For
-          flat/broadband noise, zero bins are masked so high-OSR SNDR matches
-          MATLAB ``perfosr.m`` without positive bias.
-        - ``False``: never mask (strictly matches MATLAB ``perfosr.m``).
-        - ``True``: unconditionally mask DC (bins 0..1) and fundamental ±3 bins.
+        - ``False`` (default): never mask (strictly matches MATLAB ``perfosr.m``
+          and preserves real low-frequency ``1/f`` flicker noise, slow drift,
+          and low-frequency in-band spurs without optimistic SNDR bias).
+        - ``True``: explicitly mask DC (bins 0..1) and fundamental ``±3`` bins
+          (useful for high-order delta-sigma modulators where strong out-of-band
+          quantization noise induces small full-band sine-fit leakage well above
+          the deep in-band noise floor).
 
     Returns
     -------
@@ -96,9 +96,9 @@ def sweep_performance_vs_osr(
     if np.any(~np.isfinite(osr)) or np.any(osr <= 0):
         raise ValueError("osr values must be finite and positive")
 
-    if not (isinstance(mask_leakage, (bool, np.bool_)) or mask_leakage == "auto"):
-        raise ValueError(f"mask_leakage must be 'auto', True, or False, got {mask_leakage!r}")
-    mask_mode = bool(mask_leakage) if isinstance(mask_leakage, (bool, np.bool_)) else "auto"
+    if not isinstance(mask_leakage, (bool, np.bool_)):
+        raise ValueError(f"mask_leakage must be a boolean (False or True), got {mask_leakage!r}")
+    mask_flag = bool(mask_leakage)
 
     # Step 1: Sine fit to separate ideal signal from error
     fit_result = fit_sine_4param(data)
@@ -113,68 +113,17 @@ def sweep_performance_vs_osr(
     err_windowed = err * win / np.sqrt(np.mean(win ** 2))
     err_spec = _one_sided_rms_power_spectrum(err_windowed)
 
-    # Mask residual DC / fundamental sine-fit leakage only when requested or
-    # when adaptive detection confirms an actual fit-leakage spike above local floor.
-    n_spec = len(err_spec)
-    fund_bin = int(round(freq * n))
-    f_lo = max(0, fund_bin - 3)
-    f_hi = min(n_spec, fund_bin + 4)
-
-    if mask_mode is True:
+    # Mask residual DC / fundamental sine-fit leakage only when explicitly requested
+    # (never guess from spectrum shape, which cannot distinguish fit leakage from
+    # real low-frequency 1/f noise, slow drift, or low-frequency spurs).
+    if mask_flag:
+        n_spec = len(err_spec)
+        fund_bin = int(round(freq * n))
         err_spec[: min(2, n_spec)] = 0.0
         if 0 <= fund_bin < n_spec:
+            f_lo = max(0, fund_bin - 3)
+            f_hi = min(n_spec, fund_bin + 4)
             err_spec[f_lo:f_hi] = 0.0
-    elif mask_mode == "auto" and n_spec > 10:
-        # Estimate wide-band log-log noise-shaping slope (0 for white noise,
-        # ~2*L for L-th order DSM) so local floor comparisons do not under- or
-        # over-estimate sloped noise around DC or low-bin fundamentals.
-        band_hi = min(n_spec // 2, max(64, 4 * max(fund_bin, 1)))
-        band_idx = np.array(
-            [b for b in range(2, band_hi) if not (f_lo <= b < f_hi)], dtype=int
-        )
-        slope = 0.0
-        if band_idx.size >= 16:
-            bv = err_spec[band_idx]
-            pos = bv > 0.0
-            if np.sum(pos) >= 16:
-                lx = np.log(band_idx[pos].astype(float))
-                ly = np.log(bv[pos])
-                q = max(4, len(lx) // 4)
-                x_lo, y_lo = float(np.median(lx[:q])), float(np.median(ly[:q]))
-                x_hi, y_hi = float(np.median(lx[-q:])), float(np.median(ly[-q:]))
-                est_slope = (y_hi - y_lo) / max(x_hi - x_lo, 1e-12)
-                if est_slope > 1.2:
-                    slope = min(est_slope, 10.0)
-
-        def _local_floor(nb_idx_arr: np.ndarray, target_bin: float) -> float:
-            vals = err_spec[nb_idx_arr]
-            if vals.size < 4:
-                return 0.0
-            if slope <= 0.0:
-                return float(np.median(vals))
-            pos = vals > 0.0
-            if np.sum(pos) < 4:
-                return float(np.median(vals))
-            detrended = np.log(vals[pos]) - slope * np.log(nb_idx_arr[pos].astype(float))
-            return float(np.exp(np.median(detrended) + slope * np.log(max(target_bin, 1.0))))
-
-        # Compare DC bins against nearest 16 non-fundamental bins
-        dc_nb_idx = np.array(
-            [b for b in range(2, min(n_spec, max(24, f_hi + 16))) if not (f_lo <= b < f_hi)][:16],
-            dtype=int,
-        )
-        dc_ref = _local_floor(dc_nb_idx, 2.0)
-        if dc_ref > 0.0 and float(np.max(err_spec[:2])) > 25.0 * dc_ref:
-            err_spec[:2] = 0.0
-
-        if 0 <= fund_bin < n_spec:
-            f_chk_lo = max(2, f_lo) if fund_bin >= 2 else 0
-            left_idx = np.arange(max(2, f_lo - 8), max(2, f_lo), dtype=int)
-            right_idx = np.arange(f_hi, min(n_spec, f_hi + 8), dtype=int)
-            nb_idx = np.concatenate((left_idx, right_idx))
-            nb_ref = _local_floor(nb_idx, float(max(fund_bin, 2)))
-            if nb_ref > 0.0 and float(np.max(err_spec[f_chk_lo:f_hi])) > 25.0 * nb_ref:
-                err_spec[f_lo:f_hi] = 0.0
 
     # Integrate each candidate spur over its 3-bin Hann main lobe (center ± 1)
     # to eliminate the single-bin Hann ENBW bias (+1.76 dB coherent, +3.19 dB
