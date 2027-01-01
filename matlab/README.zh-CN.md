@@ -4,7 +4,7 @@
 
 ADCToolbox 的 MATLAB 实现，涵盖 ADC 频谱分析、时域误差诊断、数字位权重校准、过采样与 CDAC 权重分析。
 
-**环境要求：** MATLAB R2020a 及以上。核心分析函数仅依赖基础 MATLAB（内置 `'hann'`/`'rect'` 窗）；自定义窗函数句柄与 `ntfperf` 需 Signal Processing Toolbox。
+**环境要求：** MATLAB R2020a 及以上。核心分析函数仅依赖基础 MATLAB（内置 `'hann'`/`'rect'` 窗）；自定义窗函数句柄需 Signal Processing Toolbox，`ntfperf` 需 Control System Toolbox。
 
 ## 快速上手
 
@@ -51,7 +51,7 @@ bitchk(bits, weight);
 | `wcalrescale` | 将校准权重缩放到标称/目标量纲 |
 | `cdacwgt` | 分段桥接 CDAC 解析位权重与总电容计算 |
 | `plotwgt` | 位权重 radix 可视化与有效分辨率评估 |
-| `bitchk` | 亚二进制余量分布与跨位溢出溯源检查（`ofb`） |
+| `bitchk` | 亚二进制余量分布与跨位溢出溯源检查（`chkpos`） |
 | `plotres` | 部分和位对残差散点图 |
 | `shortcut/plotressin` | 自动调用 `wcalsin` 并将校准权重送入 `plotres` |
 | `bitact` | 各位 0/1 翻转活跃度检查 |

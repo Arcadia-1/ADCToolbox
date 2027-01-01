@@ -4,7 +4,7 @@
 
 MATLAB implementation of ADCToolbox for ADC spectral analysis, time-domain error diagnostics, digital bit-weight calibration, and oversampling / CDAC analysis.
 
-**Requirements:** MATLAB R2020a or later. Core routines use base MATLAB (built-in `'hann'`/`'rect'` windows); optional custom window handles and `ntfperf` use Signal Processing Toolbox.
+**Requirements:** MATLAB R2020a or later. Core routines use base MATLAB (built-in `'hann'`/`'rect'` windows); optional custom window handles use Signal Processing Toolbox, and `ntfperf` uses Control System Toolbox.
 
 ## Quick Start
 
@@ -51,7 +51,7 @@ Run `help <function_name>` in MATLAB for full syntax, parameters, and worked exa
 | `wcalrescale` | Rescale calibrated bit weights to nominal / target scale |
 | `cdacwgt` | Analytical bit weights and total capacitance for segmented CDACs |
 | `plotwgt` | Bit-weight radix plot and effective-resolution summary |
-| `bitchk` | Sub-radix residue distribution and overflow root-cause check (`ofb`) |
+| `bitchk` | Sub-radix residue distribution and overflow root-cause check (`chkpos`) |
 | `plotres` | Partial-sum bit-pair residual scatter plot |
 | `shortcut/plotressin` | Run `wcalsin` and forward calibrated weights directly to `plotres` |
 | `bitact` | Per-bit 1/0 switching activity check |
