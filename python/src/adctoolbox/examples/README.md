@@ -141,24 +141,15 @@ python 05_debug_digital/exp_d02_cal_weight_sine.py
 
 ### `11_calibration/` - background calibration examples
 
-Covers PN-dither background calibration (`exp_cal01`–`exp_cal09`; start with
+Covers PN-dither background calibration (`exp_cal01`, `exp_cal08`; start with
 [11_calibration/README.md](11_calibration/README.md)) and blind Split-ADC
 background bit-weight calibration (`exp_cal13`).
 
 | File | Topic |
 |---|---|
-| `exp_cal01_dither_background.py` | Binary-PN gain tracking and frozen sine-fit control |
-| `exp_cal02_dither_coverage.py` | Randomization, gain, memory, capacitor and nonlinear mechanisms |
-| `exp_cal06_joint_dither.py` | Joint behavior model, correction ablations and headroom |
-| `exp_cal07_joint_convergence.py` | Sample budget, finite correlation and estimator coupling |
-| `exp_cal08_hdc_fixed.py` | Three-PN HDC, fixed arithmetic and joint memory/DAC extensions |
-| `exp_cal09_pn_architectures.py` | Pipeline, paired SAR, TI timing and Delta-sigma controls |
+| `exp_cal01_dither_background.py` | Binary-PN interstage gain tracking (`DitherGainTracker`) under gain drift and rail hold |
+| `exp_cal08_hdc_background.py` | Three-PN pipeline HDC (`DitherHDCTracker`): window scaling and float vs. 28-bit fixed-point |
 | `exp_cal13_split_adc_background.py` | Blind Split-ADC background bit-weight calibration (RLS vs. NLMS) under wideband input |
-
-Historical experiment numbers are retained. `hdc_small_signal.py` and
-`hdc_correlation.py` provide offset/amplitude and correlation diagnostics.
-`dither_gain.py` re-exports the public `DitherGainTracker`; the other
-calibrators in this directory are example-only interfaces.
 
 ### `12_foreground/` - foreground calibration (INL-LUT and supervised models)
 

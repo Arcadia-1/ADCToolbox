@@ -80,6 +80,9 @@ current packaged examples under `python/src/adctoolbox/examples/`.
   cascaded redundant-SAR bit weights + nonlinear inverse):
   `12_foreground/exp_cal03_foreground_poly_vs_mlp.py`,
   `12_foreground/exp_cal11_combined_bitweight_and_nonlin.py`
+- PN-dither background gain tracking and three-PN HDC (float vs. 28-bit fixed-point):
+  `11_calibration/exp_cal01_dither_background.py`,
+  `11_calibration/exp_cal08_hdc_background.py`
 - Blind Split-ADC background bit-weight calibration (RLS vs. NLMS, wideband):
   `11_calibration/exp_cal13_split_adc_background.py`
 - NTF theory and performance-vs-OSR sweep:

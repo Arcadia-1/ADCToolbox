@@ -26,7 +26,7 @@ Run a narrow target first:
 ```bash
 pytest tests/unit/dout/test_analyze_weight_radix.py -v
 pytest tests/unit/calibration/test_verify_calibration_lite.py -v
-pytest tests/unit/test_cap2weight.py -v
+pytest tests/unit/fundamentals/test_cap2weight.py -v
 ```
 
 ## Packaging And CLI Changes

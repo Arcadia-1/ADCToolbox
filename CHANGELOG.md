@@ -60,13 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   training forward passes inside `observe()`, switched tall-matrix polynomial
   SVD diagnostics to thin QR-SVD, and tightened `bool`/`complex`/`np.integer`
   and feature-layout validation across `foreground.py`.
-- Made all background calibration example scripts (`exp_cal01`–`exp_cal09` under
-  `examples/11_calibration/`) runnable with zero CLI arguments using fast
-  single-seed defaults (refreshing `output/<name>/` when `--output` is omitted)
-  while keeping `--full` for full multi-seed research sweeps and strict
-  non-empty-directory immutability whenever `--output` is passed explicitly.
-  All 78 `exp_*.py` examples across the repository run out of the box with zero
-  arguments.
+- Made all `exp_*.py` examples across the repository (74 packaged scripts)
+  self-contained and runnable out of the box with zero CLI arguments.
 - Consolidated `vpp_for_target_dbfs` from the single-file `adctoolbox.utils`
   package into `adctoolbox.fundamentals`.
 - Consolidated 10 sprawling experiment prose logs under `examples/11_calibration/`
@@ -76,6 +71,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `adctoolbox-get-examples` to skip generated `output/` directories.
 
 ### Removed
+- Slimmed `examples/11_calibration/` and `docs/experiments/` by removing 15
+  research-sweep CLI harnesses and example-private simulation engines
+  (`exp_cal02`/`06`/`07`/`09`, `exp_cal08_hdc_fixed`, `dither_mechanisms`,
+  `dither_gain`, `pipeline_dither_model`, `joint_dither_*`, `hdc_*`,
+  `pn_architectures`), 3 archived experiment prose logs under
+  `docs/experiments/`, and 11 associated example/CLI test files (consolidating
+  public `DitherGainTracker`, `apply_dither_gain`, and `DitherHDCTracker`
+  coverage into `tests/unit/calibration/test_dither.py`, rewriting
+  `exp_cal01_dither_background.py` and adding `exp_cal08_hdc_background.py` as
+  concise zero-arg scripts alongside `exp_cal13`). Also moved
+  `tests/unit/test_cap2weight.py` into `tests/unit/fundamentals/`.
 - Slimmed `examples/12_foreground/` by removing 12 research-paper audit,
   source-snapshot, and multi-stage sweep scripts (`audit_*.py`,
   `_source_snapshot.py`, `foreground_benchmark.py`, `foreground_metrics.py`,
@@ -126,9 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/experiments/2026-11-02-foreground-pr.md`, `dither-validation.md`).
 - Excluded `.DS_Store` and Numba cache files from packaged sdist/wheel trees
   and `adctoolbox-get-examples`.
-- Folded the dated HDC rational-algebra checks (`docs/experiments/check_hdc_*_20261102.py`)
-  directly into `python/tests/unit/test_hdc_model_algebra.py` and removed the
-  standalone dated scripts and stale `*-audit-20261102.json` snapshots.
+- Removed standalone dated HDC audit scripts (`docs/experiments/check_hdc_*_20261102.py`)
+  and stale `*-audit-20261102.json` snapshots.
 
 ## [0.9.4] - 2026-12-31
 
