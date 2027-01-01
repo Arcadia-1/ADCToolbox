@@ -147,6 +147,8 @@ def test_new_calibration_and_dem_quickref_calls():
         "08_time_interleave/exp_ti03_background_ti_calibration.py",
         "10_oversampling/exp_o06_dwa_dem_vs_calibration.py",
         "11_calibration/exp_cal13_split_adc_background.py",
+        "12_foreground/exp_cal03_foreground_poly_vs_mlp.py",
+        "12_foreground/exp_cal11_combined_bitweight_and_nonlin.py",
         "12_foreground/exp_cal12_inl_lut_calibration.py",
     ):
         assert (ex_root / rel).is_file()
@@ -493,11 +495,11 @@ def test_calibration_workflow_skill_supervised_snippet():
     test = build_calibration_features(test_output, history=3)
     train_reference = training_reference[train['sample_indices']]
     valid_reference = validation_reference[valid['sample_indices']]
-    poly = fit_calibration_polynomial(train['features'], train_reference, degree=3)
-    mlp = fit_calibration_mlp(train['features'], train_reference,
-        validation_features=valid['features'], validation_reference=valid_reference,
+    poly = fit_calibration_polynomial(train, train_reference, degree=3)
+    mlp = fit_calibration_mlp(train, train_reference,
+        validation_features=valid, validation_reference=valid_reference,
         hidden_units=16, max_iterations=200, seed=11)
-    corrected = apply_calibration(test['features'], poly['model'])
-    corrected_mlp = apply_calibration(test['features'], mlp['model'])
+    corrected = apply_calibration(test, poly['model'])
+    corrected_mlp = apply_calibration(test, mlp['model'])
     assert corrected['calibrated_signal'].shape == corrected_mlp['calibrated_signal'].shape == (253,)
     assert np.isfinite(corrected_mlp['calibrated_signal']).all()

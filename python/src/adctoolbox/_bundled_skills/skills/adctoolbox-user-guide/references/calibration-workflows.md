@@ -1,22 +1,33 @@
 # Supervised foreground correction
 
-Read packaged `12_foreground/README.md` for model assumptions, reference
-construction, experiment commands, and protocol scope. Polynomial/MLP
-weights are digital correction parameters, not ADC capacitor weights or gains.
-Training needs references; frozen normal operation needs only ADC features.
-For SNDR/SFDR and bit-weight comparisons, run `exp_cal10_foreground_bitweights.py`
-(distinguishing matched-reference bit fitting from separate sine calibration,
-and final-code features from internal redundant SAR decision columns).
-For combined mismatch and nonlinearity (standalone vs. cascaded correction),
-run `exp_cal11_combined_foreground.py`.
-The primary cascade requires dedicated calibration injection at the SAR input;
-it does not assume internal weights can be identified from final codes alone.
+Read packaged `12_foreground/README.md` for protocol assumptions, zero-reference
+vs. supervised choices, and example scripts. Learned polynomial/MLP weights are
+digital inverse-correction parameters, not physical ADC capacitor weights or
+amplifier gains. Training requires explicit aligned references (reference error
+maps directly into calibration error); normal operation evaluates the frozen map
+with no references and no online adaptation.
 
-Use a supplied, aligned reference for supervised correction. Training-reference
-error becomes calibration error. `fit_static_nonlin` characterizes forward
-distortion; use `fit_calibration_polynomial` for a trained direct correction.
+- **Low-dimensional smooth static or dynamic nonlinearity**: start with
+  `fit_calibration_polynomial` (truncated Volterra series when paired with
+  `build_calibration_features(..., history=H)`) — fast, convex, deterministic.
+- **Strong non-polynomial saturation or higher-dimensional memory**: use
+  `fit_calibration_mlp` (one-hidden-layer `tanh` residual MLP solved with
+  Golub-Pereyra Variable Projection + L-BFGS-B; pure NumPy/SciPy, JSON-serializable).
+- **Zero-reference static/segmented nonlinearity**: prefer `fit_inl_lut` /
+  `apply_inl_lut` (`12_foreground/exp_cal12_inl_lut_calibration.py`).
+- **Examples**:
+  - `12_foreground/exp_cal03_foreground_poly_vs_mlp.py` — Volterra polynomial vs.
+    VarPro MLP on dynamic settling (`apply_incomplete_sampling`) and soft-clipping
+    memory.
+  - `12_foreground/exp_cal11_combined_bitweight_and_nonlin.py` — cascaded
+    redundant-SAR bit-weight calibration (`calibrate_weight_sine`) followed by
+    polynomial/MLP nonlinear inverse.
 
-For independent training, validation and test records:
+`fit_static_nonlin` characterizes forward distortion; use
+`fit_calibration_polynomial` or `fit_calibration_mlp` for a trained direct
+inverse. Pass the dict returned by `build_calibration_features` directly to both
+the fitters and `apply_calibration` so `(channels, history)` layout mismatches
+are caught automatically:
 
 ```python
 from adctoolbox.calibration import (
@@ -30,31 +41,22 @@ test = build_calibration_features(test_output, history=3)
 train_reference = training_reference[train["sample_indices"]]
 valid_reference = validation_reference[valid["sample_indices"]]
 
-poly = fit_calibration_polynomial(train["features"], train_reference, degree=3)
+poly = fit_calibration_polynomial(train, train_reference, degree=3)
 mlp = fit_calibration_mlp(
-    train["features"], train_reference,
-    validation_features=valid["features"], validation_reference=valid_reference,
+    train, train_reference,
+    validation_features=valid, validation_reference=valid_reference,
     hidden_units=16, max_iterations=200, seed=11,
 )
-corrected = apply_calibration(test["features"], poly["model"])
-corrected_mlp = apply_calibration(test["features"], mlp["model"])
+corrected = apply_calibration(test, poly["model"])
+corrected_mlp = apply_calibration(test, mlp["model"])
 ```
 
-`corrected["calibrated_signal"]` is in the reference's units and corresponds to
-`test["sample_indices"]`. The model dictionary can be JSON-serialized directly.
-`outside_training_range` is a per-row marginal-range flag, not a guarantee about
-joint feature coverage. Features are current-first, then lag-1, lag-2, etc.
-Polynomial diagnostics include `design_condition_number` for the standardized,
-unregularized design (None for numerical rank deficiency). A finite value is not
-a generalization guarantee. For a mixed-excitation model comparison, use
-`exp_cal05_foreground_excitation.py --retrain-mlp`; the default retains the old
-single-tone MLP as a reference without retraining it.
-These benchmarks use the original signal-generator static nonlinearity and
-coarse-code feedback memory APIs. The custom FIR front end was removed; rerun
-exp_cal03/05 together for current results. Old model manifests are rejected.
-For consecutive stream blocks, pass the returned feature `state` to the next
-call. Reset to `state=None` for each independent waveform. Do not concatenate
-records before making history features.
-
+`corrected["calibrated_signal"]` is in the reference's units and aligns with
+`test["sample_indices"]`. Model dicts are directly JSON-serializable.
+`outside_training_range` flags marginal per-feature excursions without clipping.
+Features are ordered current-first, then lag-1, lag-2, etc. For contiguous
+stream blocks, pass the returned `state` to the next call; reset `state=None`
+for every independent waveform and never concatenate unrelated records before
+building history features.
 
 The supervised snippet is exercised by `tests/integration/test_user_guide_skill_examples.py`.
