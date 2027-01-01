@@ -237,29 +237,28 @@ def test_high_osr_white_noise_no_unconditional_mask_bias():
     N = 8192
     n = np.arange(N)
     osr = np.array([64.0, 256.0, 1024.0, 2048.0])
-    sndr_auto = np.zeros(len(osr))
+    sndr_default = np.zeros(len(osr))
     sndr_unmasked = np.zeros(len(osr))
     n_trials = 30
     for trial in range(n_trials):
         rng = np.random.default_rng(1000 + trial)
         y = 0.45 * np.sin(2 * np.pi * 20 * n / N + 0.2) + 0.5 + 1e-3 * rng.standard_normal(N)
-        sndr_auto += sweep_performance_vs_osr(y, osr=osr, create_plot=False)['sndr']
+        sndr_default += sweep_performance_vs_osr(y, osr=osr, create_plot=False)['sndr']
         sndr_unmasked += sweep_performance_vs_osr(
             y, osr=osr, create_plot=False, mask_leakage=False
         )['sndr']
 
-    sndr_auto /= n_trials
+    sndr_default /= n_trials
     sndr_unmasked /= n_trials
     truth = 10.0 * np.log10(0.45**2 / 2.0 / (1e-6 / osr))
 
-    # Must match unmasked perfosr.m within < 0.5 dB and theory within 1.5 dB at OSR 1024/2048
-    np.testing.assert_allclose(sndr_auto, sndr_unmasked, atol=0.5)
-    assert np.all(np.abs(sndr_auto - truth) < 1.5)
+    # Default matches explicit mask_leakage=False bit-for-bit and theory within 1.5 dB
+    np.testing.assert_allclose(sndr_default, sndr_unmasked, atol=1e-12)
+    assert np.all(np.abs(sndr_default - truth) < 1.5)
 
-    with pytest.raises(ValueError, match="mask_leakage"):
-        sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage="auto")
-    with pytest.raises(ValueError, match="mask_leakage"):
-        sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage="invalid")
+    for bad_flag in ("auto", "invalid", 1, 0, None):
+        with pytest.raises(ValueError, match="mask_leakage"):
+            sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage=bad_flag)
 
     # np.bool_ is accepted identically to Python bool
     r_np_false = sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage=np.bool_(False))
@@ -321,7 +320,7 @@ def test_default_preserves_low_freq_tone_flicker_noise_and_drift():
             np.testing.assert_allclose(s_def, s_off, atol=1e-12)
 
     # 3) Standard apply_drift case matches Hann-windowed brickwall truth (< 0.1 dB)
-    #    and preserves >5 dB of low-frequency drift power that mask_leakage=True drops.
+    #    and preserves >3 dB of low-frequency drift power that mask_leakage=True drops.
     gen = ADC_Signal_Generator(N=n, Fs=800e6, Fin=37.0 * 800e6 / n, A=0.49, DC=0.5, seed=42)
     y_drift = gen.apply_drift(drift_scale=5e-5)
     osr_d = 128.0

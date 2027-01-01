@@ -44,7 +44,15 @@ def test_analyze_overflow_negative_zero_weights_and_ofb_validation():
     assert pz6[5] == 100.0 and po6[5] == 0.0
     assert np.all(np.isfinite(rmin6)) and np.all(np.isfinite(rmax6))
     assert any(len(col.get_offsets()) == 200 for col in ax_z.collections)
+    assert all(np.all(np.isfinite(line.get_ydata())) for line in ax_z.lines)
     plt.close(fig_z)
+
+    # All-zero and cancelling suffix weights also match MATLAB bitchk.m without NaNs
+    for w_deg, idx_zero in (([0.0, 0.0, 0.0], 0), ([4.0, 2.0, -2.0], 1)):
+        rmin_d, rmax_d, pz_d, po_d = analyze_overflow(bits, w_deg, create_plot=False)
+        assert rmin_d[idx_zero] == 0.0 and rmax_d[idx_zero] == 0.0
+        assert pz_d[idx_zero] == 100.0 and po_d[idx_zero] == 0.0
+        assert np.all(np.isfinite(rmin_d)) and np.all(np.isfinite(rmax_d))
 
     for bad_ofb in (0, 4, -1):
         with pytest.raises(ValueError, match="ofb"):

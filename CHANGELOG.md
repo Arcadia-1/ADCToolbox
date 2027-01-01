@@ -35,8 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Breaking (top-level export surface)**: Streamlined `adctoolbox.__all__`
-  from 95 flat symbols to 41 symbols (all 10 submodules plus 31 core everyday
-  workflow entrypoints) and bumped package version to `0.10.0`. Specialized,
+  from 95 symbols (8 submodules + 87 functions/classes) to 41 symbols (all 10
+  submodules plus 31 core everyday workflow entrypoints) and bumped package
+  version to `0.10.0`. Specialized,
   low-level, and unit-conversion symbols remain exported from their canonical
   submodules (`adctoolbox.fundamentals`, `adctoolbox.spectrum`,
   `adctoolbox.aout`, `adctoolbox.dout`, `adctoolbox.calibration`,
