@@ -20,7 +20,8 @@ Expected Results:
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import find_coherent_frequency, analyze_spectrum, amplitudes_to_snr, snr_to_nsd
+from adctoolbox import find_coherent_frequency, analyze_spectrum
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

@@ -3,12 +3,11 @@ import numpy as np
 import pytest
 
 import adctoolbox
-from adctoolbox import (
+from adctoolbox import analyze_spectrum, find_coherent_frequency
+from adctoolbox.timeinterleave import (
     TIBackgroundCalibrator,
-    analyze_spectrum,
     estimate_skew_direction_mad,
     estimate_skew_msd,
-    find_coherent_frequency,
 )
 from adctoolbox.timeinterleave import calibrate_foreground
 
@@ -31,9 +30,9 @@ def _make_ti_signal(
 
 
 def test_public_exports_present():
+    assert "timeinterleave" in adctoolbox.__all__
     for name in ("estimate_skew_direction_mad", "estimate_skew_msd", "TIBackgroundCalibrator"):
-        assert hasattr(adctoolbox, name)
-        assert name in adctoolbox.__all__
+        assert hasattr(adctoolbox.timeinterleave, name)
         assert name in adctoolbox.timeinterleave.__all__
 
 

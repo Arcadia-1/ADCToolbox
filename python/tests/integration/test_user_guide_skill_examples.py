@@ -24,8 +24,8 @@ import pytest
 def test_skill_oversampling_calibration_options():
     """Run the OSR calls documented in SKILL.md and the API quick reference."""
     from pathlib import Path
-    from adctoolbox import calibrate_weight_sine, scale_calibration_output
-    from adctoolbox.calibration import calibrate_weight_sine_lite
+    from adctoolbox import calibrate_weight_sine
+    from adctoolbox.calibration import calibrate_weight_sine_lite, scale_calibration_output
     import adctoolbox
 
     n = np.arange(4096)
@@ -59,7 +59,8 @@ def test_skill_oversampling_calibration_options():
 
 def test_dither_quickref_public_calls():
     """The short Dither recipe in references/api-quickref.md."""
-    from adctoolbox import DitherGainTracker, apply_dither_gain, DitherHDCTracker
+    from adctoolbox import DitherGainTracker, DitherHDCTracker
+    from adctoolbox.calibration import apply_dither_gain
 
     pn = np.tile([-1., 1.], 512)
     coarse = np.zeros(len(pn))
@@ -96,18 +97,18 @@ def test_new_calibration_and_dem_quickref_calls():
     from pathlib import Path
     import adctoolbox
     from adctoolbox import (
-        TIBackgroundCalibrator,
         SplitADCCalibrator,
         apply_inl_lut,
         calibrate_weight_split_adc,
-        dac_mismatch_output,
         dem_select,
-        dwa_select,
+        fit_inl_lut,
+    )
+    from adctoolbox.models import sar_convert, sar_ideal_weights
+    from adctoolbox.oversampling import dac_mismatch_output, dwa_select
+    from adctoolbox.timeinterleave import (
+        TIBackgroundCalibrator,
         estimate_skew_direction_mad,
         estimate_skew_msd,
-        fit_inl_lut,
-        sar_convert,
-        sar_ideal_weights,
     )
 
     # 1. INL-LUT
@@ -245,7 +246,7 @@ def test_skill_md_section_3_spectrum_workflow(synth_capture):
     assert {"amplitude", "phase", "dc_offset", "rmse"} <= set(fit.keys())
 
     # Lean SNDR path (also documented in §3)
-    from adctoolbox import quick_sndr
+    from adctoolbox.spectrum import quick_sndr
     m = quick_sndr(aout, fs=fs)
     assert set(m.keys()) == {"sndr_dbc", "enob"}
     assert m["enob"] > 0
@@ -256,7 +257,7 @@ def test_skill_md_section_3_spectrum_workflow(synth_capture):
     assert set(m_rect.keys()) == {"sndr_dbc", "enob"}
 
     # Virtuoso-style entry point (also §3); no-plot path to avoid GUI in CI
-    from adctoolbox import analyze_spectrum_virtuoso
+    from adctoolbox.spectrum import analyze_spectrum_virtuoso
     m_v = analyze_spectrum_virtuoso(aout, fs=fs, create_plot=False)
     assert {"sndr_dbc", "sfdr_dbc", "enob"} <= set(m_v.keys())
 
@@ -266,8 +267,8 @@ def test_skill_md_section_3_spectrum_workflow(synth_capture):
 # ----------------------------------------------------------------------
 
 def test_skill_md_section_4_calibration(synth_capture):
-    from adctoolbox import calibrate_weight_sine, scale_calibration_output
-    from adctoolbox.calibration import calibrate_weight_sine_lite
+    from adctoolbox import calibrate_weight_sine
+    from adctoolbox.calibration import calibrate_weight_sine_lite, scale_calibration_output
 
     bits = synth_capture["bits"]
     freq_norm = synth_capture["freq_norm"]
@@ -418,9 +419,10 @@ def test_advanced_cap_to_weight():
 
 def test_api_quickref_flat_imports_resolve():
     from adctoolbox import (
-        analyze_spectrum, analyze_spectrum_polar,
-        find_coherent_frequency, fit_sine_4param,
-        calibrate_weight_sine,
+        analyze_spectrum, analyze_spectrum_polar, sweep_performance_vs_osr,
+        find_coherent_frequency, estimate_frequency, fit_sine_4param,
+        calibrate_weight_sine, calibrate_weight_split_adc, SplitADCCalibrator,
+        fit_inl_lut, apply_inl_lut, DitherGainTracker, DitherHDCTracker,
         analyze_error_by_value, analyze_error_by_phase,
         analyze_error_pdf, analyze_error_spectrum,
         analyze_error_autocorr, analyze_error_envelope_spectrum,
@@ -429,15 +431,7 @@ def test_api_quickref_flat_imports_resolve():
         fit_static_nonlin,
         analyze_bit_activity, analyze_overflow,
         analyze_weight_radix, analyze_enob_sweep,
-        plot_residual_scatter,
-        calculate_walden_fom, calculate_schreier_fom,
-        calculate_thermal_noise_limit, calculate_jitter_limit,
-        db_to_mag, mag_to_db, db_to_power, power_to_db,
-        snr_to_enob, enob_to_snr, snr_to_nsd, nsd_to_snr,
-        bin_to_freq, freq_to_bin, fold_frequency_to_nyquist,
-        vpp_for_target_dbfs,
-        sar_ideal_weights, sar_apply_cap_mismatch, sar_convert, sar_reconstruct,
-        ifilter, ntf_analyzer, ntfperf, perfosr,
+        ifilter, ntf_analyzer, dem_select,
     )
     # Each should be a callable / class
     locals_dict = locals()
@@ -447,29 +441,49 @@ def test_api_quickref_flat_imports_resolve():
 
 def test_api_quickref_submodule_imports_resolve():
     from adctoolbox.siggen import ADC_Signal_Generator
-    from adctoolbox.calibration import calibrate_weight_sine_lite
+    from adctoolbox.calibration import calibrate_weight_sine_lite, scale_calibration_output
     from adctoolbox.fundamentals import (
-        validate_aout_data, validate_dout_data, convert_cap_to_weight
+        validate_aout_data, validate_dout_data, convert_cap_to_weight,
+        calculate_walden_fom, calculate_schreier_fom,
+        calculate_thermal_noise_limit, calculate_jitter_limit,
+        db_to_mag, mag_to_db, db_to_power, power_to_db,
+        snr_to_enob, enob_to_snr, snr_to_nsd, nsd_to_snr,
+        bin_to_freq, freq_to_bin, fold_frequency_to_nyquist,
+        vpp_for_target_dbfs,
     )
+    from adctoolbox.models import (
+        sar_ideal_weights, sar_apply_cap_mismatch, sar_convert, sar_reconstruct,
+    )
+    from adctoolbox.dout import plot_residual_scatter
     from adctoolbox.aout import (
         analyze_phase_plane, analyze_error_phase_plane, compute_inl_from_ramp
     )
-    from adctoolbox.spectrum import compute_spectrum
+    from adctoolbox.spectrum import compute_spectrum, quick_sndr, analyze_spectrum_virtuoso
     from adctoolbox.toolset import (
         generate_aout_dashboard, generate_dout_dashboard
     )
     for obj in (
-        ADC_Signal_Generator, calibrate_weight_sine_lite,
+        ADC_Signal_Generator, calibrate_weight_sine_lite, scale_calibration_output,
         validate_aout_data, validate_dout_data, convert_cap_to_weight,
+        calculate_walden_fom, calculate_schreier_fom,
+        calculate_thermal_noise_limit, calculate_jitter_limit,
+        db_to_mag, mag_to_db, db_to_power, power_to_db,
+        snr_to_enob, enob_to_snr, snr_to_nsd, nsd_to_snr,
+        bin_to_freq, freq_to_bin, fold_frequency_to_nyquist, vpp_for_target_dbfs,
+        sar_ideal_weights, sar_apply_cap_mismatch, sar_convert, sar_reconstruct,
+        plot_residual_scatter,
         analyze_phase_plane, analyze_error_phase_plane, compute_inl_from_ramp,
-        compute_spectrum, generate_aout_dashboard, generate_dout_dashboard,
+        compute_spectrum, quick_sndr, analyze_spectrum_virtuoso,
+        generate_aout_dashboard, generate_dout_dashboard,
     ):
         assert callable(obj)
 
 
 def test_calibration_workflow_skill_supervised_snippet():
-    from adctoolbox import (build_calibration_features, fit_calibration_polynomial,
-                           fit_calibration_mlp, apply_calibration)
+    from adctoolbox.calibration import (
+        build_calibration_features, fit_calibration_polynomial,
+        fit_calibration_mlp, apply_calibration,
+    )
     rng = np.random.default_rng(11)
     training_reference, validation_reference, test_reference = [rng.uniform(-.8, .8, 256) for _ in range(3)]
     training_output, validation_output, test_output = [x+.03*x**3 for x in

@@ -16,12 +16,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-from adctoolbox import (
-    analyze_spectrum,
-    calibrate_foreground,
-    extract_mismatch_sine,
-    find_coherent_frequency,
-)
+from adctoolbox import analyze_spectrum, find_coherent_frequency
+from adctoolbox.timeinterleave import calibrate_foreground, extract_mismatch_sine
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

@@ -9,7 +9,8 @@ import warnings
 import pytest
 import numpy as np
 from adctoolbox.spectrum.compute_spectrum import compute_spectrum
-from adctoolbox import amplitudes_to_snr, snr_to_nsd, find_coherent_frequency
+from adctoolbox import find_coherent_frequency
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 
 def test_verify_compute_spectrum_clean_sine():

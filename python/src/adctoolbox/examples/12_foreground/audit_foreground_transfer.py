@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from adctoolbox import apply_calibration, build_calibration_features
+from adctoolbox.calibration import apply_calibration, build_calibration_features
 try:
     from . import exp_cal03_foreground_nonlinear as ex
     from .exp_cal05_foreground_excitation import aggregate

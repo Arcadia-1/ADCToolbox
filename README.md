@@ -18,7 +18,7 @@
 - **Spectrum Analysis**: Single-tone and polar FFT analysis (`ENOB`, `SNDR`, `SNR`, `SFDR`, `THD`, `NSD`, noise floor), eight windows, coherent & power averaging, OSR, and high-pass `cutoff_freq` passband noise estimation (via `compute_spectrum` / `analyze_spectrum_polar`).
 - **Analog Error Diagnostics**: 4-parameter IEEE 1057 sine fitting, harmonic decomposition (time & polar), phase/value residual binning, error PDF, autocorrelation, envelope spectrum, phase plane, static nonlinearity fitting, and sine/ramp INL & DNL.
 - **Digital Calibration & Diagnostics**: Foreground sine bit-weight calibration (`calibrate_weight_sine`, including oversampled `osr > 1` with configurable `filter_stopband_db` and in-band conditioning diagnostics), zero-reference histogram INL-LUT calibration (`fit_inl_lut` / `apply_inl_lut`), blind Split-ADC background bit-weight calibration (`SplitADCCalibrator` / `calibrate_weight_split_adc`), supervised polynomial/MLP foreground calibration, dither/HDC trackers, bit activity, overflow, weight radix, and ENOB sweeps.
-- **Behavioral Models, DEM & Signal Generation**: Vectorized binary/redundant SAR forward model with Pelgrom unit-cap mismatch (`sar_convert`, `sar_apply_cap_mismatch`), multi-bit DAC DEM / DWA mismatch shaping (`dem_select`, `dwa_select`, `dac_mismatch_output`), impairment signal generator (noise, jitter, settling, memory, nonlinearity, interference), foreground and background time-interleaved ADC calibration (`calibrate_foreground`, `TIBackgroundCalibrator`, `estimate_skew_msd`, `estimate_skew_direction_mad`), and oversampling (`ifilter`, `perfosr`, `ntfperf`).
+- **Behavioral Models, DEM & Signal Generation**: Vectorized binary/redundant SAR forward model with Pelgrom unit-cap mismatch (`adctoolbox.models`), multi-bit DAC DEM / DWA mismatch shaping (`dem_select`, `adctoolbox.oversampling`), impairment signal generator (`adctoolbox.siggen`), foreground and background time-interleaved ADC calibration (`adctoolbox.timeinterleave`), and oversampling (`ifilter`, `ntf_analyzer`, `sweep_performance_vs_osr`).
 
 ## Installation
 
@@ -94,7 +94,7 @@ metrics = analyze_spectrum(cal_osr["calibrated_signal"][0], fs=fs, osr=16, creat
 
 ```python
 import numpy as np
-from adctoolbox import sar_ideal_weights, sar_apply_cap_mismatch, sar_convert, sar_reconstruct
+from adctoolbox.models import sar_ideal_weights, sar_apply_cap_mismatch, sar_convert, sar_reconstruct
 
 rng = np.random.default_rng(0)
 w_nom = sar_ideal_weights(12, redundant_bit=4)

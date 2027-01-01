@@ -15,11 +15,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (
-    TIBackgroundCalibrator,
-    analyze_spectrum,
-    find_coherent_frequency,
-)
+from adctoolbox import analyze_spectrum, find_coherent_frequency
+from adctoolbox.timeinterleave import TIBackgroundCalibrator
 
 
 def synthesize_ti_multitone(

@@ -19,7 +19,7 @@ distortion; use `fit_calibration_polynomial` for a trained direct correction.
 For independent training, validation and test records:
 
 ```python
-from adctoolbox import (
+from adctoolbox.calibration import (
     build_calibration_features, fit_calibration_polynomial,
     fit_calibration_mlp, apply_calibration,
 )

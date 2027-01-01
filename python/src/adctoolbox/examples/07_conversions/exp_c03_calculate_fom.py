@@ -9,7 +9,7 @@ from adctoolbox.fundamentals import (
     calculate_walden_fom, calculate_schreier_fom,
     calculate_thermal_noise_limit, calculate_jitter_limit
 )
-from adctoolbox import snr_to_enob
+from adctoolbox.fundamentals import snr_to_enob
 from pathlib import Path
 
 output_dir = Path(__file__).parent / "output"

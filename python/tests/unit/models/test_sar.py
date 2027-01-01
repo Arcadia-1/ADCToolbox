@@ -9,8 +9,8 @@ Hann window sidelobe level).
 import numpy as np
 import pytest
 
-from adctoolbox import (
-    analyze_spectrum,
+from adctoolbox import analyze_spectrum
+from adctoolbox.models import (
     sar_convert,
     sar_reconstruct,
     sar_ideal_weights,

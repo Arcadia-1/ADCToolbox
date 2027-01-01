@@ -15,10 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from adctoolbox import (
-    calibrate_foreground,
-    extract_mismatch_sine,
-)
+from adctoolbox.timeinterleave import calibrate_foreground, extract_mismatch_sine
 
 
 def _synth(M, N, fs, fin, A, gain, offset, skew):

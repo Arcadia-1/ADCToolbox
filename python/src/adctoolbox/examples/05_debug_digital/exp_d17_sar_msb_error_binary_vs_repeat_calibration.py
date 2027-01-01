@@ -22,7 +22,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import analyze_spectrum, calibrate_weight_sine, scale_calibration_output
+from adctoolbox import analyze_spectrum, calibrate_weight_sine
+from adctoolbox.calibration import scale_calibration_output
 from adctoolbox.models import sar_convert, sar_reconstruct
 
 

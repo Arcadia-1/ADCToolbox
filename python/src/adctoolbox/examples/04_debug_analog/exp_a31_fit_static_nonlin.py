@@ -2,7 +2,8 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import find_coherent_frequency, fit_static_nonlin, amplitudes_to_snr, snr_to_nsd
+from adctoolbox import find_coherent_frequency, fit_static_nonlin
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

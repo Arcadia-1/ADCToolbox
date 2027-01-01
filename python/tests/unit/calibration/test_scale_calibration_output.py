@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from adctoolbox import analyze_spectrum, calibrate_weight_sine, scale_calibration_output
+from adctoolbox import analyze_spectrum, calibrate_weight_sine
+from adctoolbox.calibration import scale_calibration_output
 from adctoolbox.models import (
     sar_apply_cap_mismatch,
     sar_convert,

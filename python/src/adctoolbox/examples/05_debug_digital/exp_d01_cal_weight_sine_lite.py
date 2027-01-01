@@ -12,7 +12,8 @@ import time
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import freq_to_bin, analyze_spectrum, fit_sine_4param
+from adctoolbox import analyze_spectrum, fit_sine_4param
+from adctoolbox.fundamentals import freq_to_bin
 from adctoolbox.calibration import calibrate_weight_sine_lite
 
 output_dir = Path(__file__).parent / "output"

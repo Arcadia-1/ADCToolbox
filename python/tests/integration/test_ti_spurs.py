@@ -15,12 +15,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from adctoolbox import (
-    extract_mismatch_sine,
-    predict_spurs,
-    analyze_spectrum,
-    freq_to_bin,
-)
+from adctoolbox import analyze_spectrum
+from adctoolbox.fundamentals import freq_to_bin
+from adctoolbox.timeinterleave import extract_mismatch_sine, predict_spurs
 
 
 def _synthesize(M, N, fs, fin, A, gain, offset, skew):

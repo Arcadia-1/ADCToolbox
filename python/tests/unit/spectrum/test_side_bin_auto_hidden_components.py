@@ -11,7 +11,8 @@ import warnings
 import numpy as np
 import pytest
 
-from adctoolbox import analyze_spectrum, quick_sndr
+from adctoolbox import analyze_spectrum
+from adctoolbox.spectrum import quick_sndr
 from adctoolbox.spectrum.compute_spectrum import compute_spectrum
 
 N = 1024

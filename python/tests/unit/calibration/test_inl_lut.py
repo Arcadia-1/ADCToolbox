@@ -8,11 +8,10 @@ import adctoolbox
 from adctoolbox import (
     analyze_spectrum,
     apply_inl_lut,
-    compute_inl_from_ramp,
-    compute_inl_from_sine,
     find_coherent_frequency,
     fit_inl_lut,
 )
+from adctoolbox.aout import compute_inl_from_ramp, compute_inl_from_sine
 
 
 def _quantize(x, num_bits, *, k2=0.0, k3=0.0, seg_steps_lsb=None):

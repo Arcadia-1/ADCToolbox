@@ -5,7 +5,7 @@ and compares against ADC quantization noise for 6-14 bit converters, visualizing
 
 import numpy as np
 import matplotlib.pyplot as plt
-from adctoolbox import amplitudes_to_snr, snr_to_enob
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_enob
 from pathlib import Path
 
 output_dir = Path(__file__).parent / "output"

@@ -1,12 +1,9 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import (
-    analyze_spectrum,
-    calibrate_weight_sine,
-    freq_to_bin,
-    scale_calibration_output,
-)
+from adctoolbox import analyze_spectrum, calibrate_weight_sine
+from adctoolbox.calibration import scale_calibration_output
+from adctoolbox.fundamentals import freq_to_bin
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

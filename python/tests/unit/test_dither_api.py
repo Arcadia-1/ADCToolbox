@@ -7,7 +7,8 @@ import sys
 import numpy as np
 import pytest
 
-from adctoolbox import DitherGainTracker, DitherHDCTracker, apply_dither_gain
+from adctoolbox import DitherGainTracker, DitherHDCTracker
+from adctoolbox.calibration import apply_dither_gain
 
 
 def capture(size=12288):
@@ -34,9 +35,11 @@ def test_public_imports_do_not_load_examples_or_optional_numba():
 import sys
 import adctoolbox as adc
 from adctoolbox import calibration
-for name in ('DitherGainTracker', 'DitherHDCTracker', 'apply_dither_gain'):
+for name in ('DitherGainTracker', 'DitherHDCTracker'):
     assert name in adc.__all__ and name in calibration.__all__
     assert getattr(adc, name) is getattr(calibration, name)
+assert 'apply_dither_gain' in calibration.__all__
+assert hasattr(calibration, 'apply_dither_gain')
 assert not any(name.startswith('adctoolbox.examples') for name in sys.modules)
 assert 'numba' not in sys.modules
 """], capture_output=True, text=True)

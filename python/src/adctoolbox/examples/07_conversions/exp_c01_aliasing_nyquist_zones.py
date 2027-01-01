@@ -5,7 +5,7 @@ fold back into the baseband (0-Fs/2) due to undersampling, visualizing the "sawt
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import fold_frequency_to_nyquist
+from adctoolbox.fundamentals import fold_frequency_to_nyquist
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

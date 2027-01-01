@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from adctoolbox import diagnose_calibration_matrix, ifilter
+from adctoolbox import ifilter
+from adctoolbox.calibration import diagnose_calibration_matrix
 from adctoolbox.calibration import diagnose_calibration_matrix as diagnose_from_submodule
 
 

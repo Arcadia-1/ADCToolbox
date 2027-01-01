@@ -23,9 +23,14 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (analyze_spectrum, apply_calibration, build_calibration_features,
-                       calibrate_weight_sine, scale_calibration_output,
-                       fit_calibration_polynomial, fit_calibration_mlp)
+from adctoolbox import analyze_spectrum, calibrate_weight_sine
+from adctoolbox.calibration import (
+    apply_calibration,
+    build_calibration_features,
+    scale_calibration_output,
+    fit_calibration_polynomial,
+    fit_calibration_mlp,
+)
 from adctoolbox.models import sar_convert, sar_ideal_weights, sar_reconstruct
 try:
     from . import exp_cal03_foreground_nonlinear as ex

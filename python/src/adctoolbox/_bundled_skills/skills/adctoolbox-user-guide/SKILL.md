@@ -167,7 +167,7 @@ Pick the variant by output:
 For the lean path:
 
 ```python
-from adctoolbox import quick_sndr
+from adctoolbox.spectrum import quick_sndr
 m = quick_sndr(aout, fs=fs)
 print(m["sndr_dbc"], m["enob"])
 # For a dominant non-coherent single tone, opt into analyzer-style side-bin
@@ -181,8 +181,8 @@ m = quick_sndr(aout, fs=fs, win_type='rectangular')
 ## 4. Basic workflow — digital calibration
 
 ```python
-from adctoolbox import calibrate_weight_sine, scale_calibration_output
-from adctoolbox.calibration import calibrate_weight_sine_lite
+from adctoolbox import calibrate_weight_sine
+from adctoolbox.calibration import calibrate_weight_sine_lite, scale_calibration_output
 from adctoolbox.fundamentals import validate_dout_data
 
 validate_dout_data(bits)            # bits: (N_samples, N_bits) in {0, 1}
@@ -252,12 +252,20 @@ robustness). This option is currently Python-only.
 | Submodule-only public tool (`siggen`, `toolset`, `aout`, `calibration`, `fundamentals`, `spectrum`) | `from adctoolbox.<submodule> import X` |
 
 If a flat import fails, check the submodule's `__init__.py` before
-concluding the tool is gone. Common submodule-only names:
-`ADC_Signal_Generator` (siggen), `compute_spectrum` (spectrum),
-`calibrate_weight_sine_lite` (calibration), `validate_aout_data` /
-`validate_dout_data` / `convert_cap_to_weight` (fundamentals),
-`analyze_phase_plane` / `analyze_error_phase_plane` (aout),
-`generate_aout_dashboard` / `generate_dout_dashboard` (toolset).
+concluding the tool is gone. Top-level `adctoolbox` exports core workflow
+entrypoints and all 10 submodules; specialized, low-level, and unit-conversion
+helpers live in their submodules:
+`ADC_Signal_Generator` (`siggen`), `compute_spectrum` / `quick_sndr` /
+`analyze_spectrum_virtuoso` (`spectrum`), `calibrate_weight_sine_lite` /
+`scale_calibration_output` / `fit_calibration_*` / `apply_dither_gain`
+(`calibration`), unit converters / FOMs / `validate_*_data` /
+`convert_cap_to_weight` (`fundamentals`), `analyze_phase_plane` /
+`analyze_error_phase_plane` / `compute_inl_from_*` (`aout`),
+`plot_residual_scatter` (`dout`), `sar_*` (`models`),
+`TIBackgroundCalibrator` / `calibrate_foreground` / `estimate_skew_*` /
+`predict_spurs` (`timeinterleave`), `dwa_select` / `dac_mismatch_output`
+(`oversampling`), and `generate_aout_dashboard` / `generate_dout_dashboard`
+(`toolset`).
 
 ## 6. Going further
 

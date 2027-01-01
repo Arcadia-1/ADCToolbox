@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
-from adctoolbox import apply_calibration, build_calibration_features
+from adctoolbox.calibration import apply_calibration, build_calibration_features
 try:
     from . import audit_foreground_acceptance as acceptance
     from . import audit_foreground_transfer as transfer

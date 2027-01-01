@@ -3,21 +3,18 @@ import numpy as np
 import pytest
 
 import adctoolbox
-from adctoolbox import (
-    dac_mismatch_output,
-    dem_select,
-    dwa_select,
-    find_coherent_frequency,
-)
+from adctoolbox import dem_select, find_coherent_frequency
+from adctoolbox.oversampling import dac_mismatch_output, dwa_select
 
 
 ALL_METHODS = ("thermometer", "random", "dwa", "bidwa", "filo_dwa", "ldwa", "rdwa", "vq1", "vq2")
 
 
 def test_public_exports_present():
+    assert hasattr(adctoolbox, "dem_select")
+    assert "dem_select" in adctoolbox.__all__
     for name in ("dem_select", "dwa_select", "dac_mismatch_output"):
-        assert hasattr(adctoolbox, name)
-        assert name in adctoolbox.__all__
+        assert hasattr(adctoolbox.oversampling, name)
         assert name in adctoolbox.oversampling.__all__
 
 

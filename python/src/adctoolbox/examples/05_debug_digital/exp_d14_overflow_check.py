@@ -22,7 +22,8 @@ import time
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import freq_to_bin, calibrate_weight_sine, analyze_overflow
+from adctoolbox import calibrate_weight_sine, analyze_overflow
+from adctoolbox.fundamentals import freq_to_bin
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

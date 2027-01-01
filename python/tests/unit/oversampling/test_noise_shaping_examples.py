@@ -8,7 +8,13 @@ matplotlib.use("Agg")
 import numpy as np
 from scipy import signal
 
-from adctoolbox import analyze_spectrum, find_coherent_frequency, ifilter, ntfperf, perfosr
+from adctoolbox import (
+    analyze_spectrum,
+    find_coherent_frequency,
+    ifilter,
+    ntf_analyzer,
+    sweep_performance_vs_osr,
+)
 from adctoolbox.siggen import ADC_Signal_Generator
 
 
@@ -54,19 +60,19 @@ def test_ifilter_extracts_noise_shaped_inband_waveform():
     assert np.std(sig_ib) > 0
 
 
-def test_ntfperf_and_perfosr_example_path_runs():
+def test_ntf_analyzer_and_osr_sweep_example_path_runs():
     n = 1024
     fs = 20e6
     fin, _ = find_coherent_frequency(fs, fs / 128, n)
-    gen = ADC_Signal_Generator(N=n, Fs=fs, Fin=fin, A=0.4, DC=0.0)
+    gen = ADC_Signal_Generator(N=n, Fs=fs, Fin=fin, A=0.4, DC=0.0, seed=0)
     sig = gen.apply_noise_shaping(n_bits=8, quant_range=(-0.5, 0.5), order=1)
 
     ntf = signal.TransferFunction([1, -1], [1, 0], dt=1)
-    gain = ntfperf(ntf, 0, 0.5 / 16)
-    osr, sndr, sfdr, enob = perfosr(sig, osr=np.array([2, 4, 8, 16]), disp=False)
+    gain = ntf_analyzer(ntf, 0, 0.5 / 16, grid_policy="matlab")
+    res = sweep_performance_vs_osr(sig, osr=np.array([2, 4, 8, 16]), create_plot=False)
 
     assert gain > 0
-    assert len(osr) == len(sndr) == len(sfdr) == len(enob) == 4
+    assert len(res["osr"]) == len(res["sndr"]) == len(res["sfdr"]) == len(res["enob"]) == 4
 
 
 def test_oversampling_example_scripts_execute(tmp_path, monkeypatch):
@@ -76,7 +82,7 @@ def test_oversampling_example_scripts_execute(tmp_path, monkeypatch):
     for script in [
         "exp_o01_noise_shaping_spectrum.py",
         "exp_o02_ifilter_band_analysis.py",
-        "exp_o03_ntfperf_perfosr.py",
+        "exp_o03_ntf_and_osr_sweep.py",
     ]:
         runpy.run_path(str(examples_dir / script), run_name="__main__")
 

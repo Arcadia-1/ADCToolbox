@@ -27,10 +27,10 @@ import numpy as np
 from adctoolbox import (
     analyze_spectrum,
     calibrate_weight_sine,
-    dac_mismatch_output,
     dem_select,
     find_coherent_frequency,
 )
+from adctoolbox.oversampling import dac_mismatch_output
 
 
 _SUPPORTED_LOOP_DEM = ("thermometer", "random", "dwa", "bidwa", "filo_dwa")
