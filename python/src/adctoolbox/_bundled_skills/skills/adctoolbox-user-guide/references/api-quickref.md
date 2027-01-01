@@ -133,9 +133,6 @@ from adctoolbox import (
 )
 ```
 
-For uniform per-weight mismatch instead of Pelgrom unit-cap scaling, pass
-`cap_units=np.ones_like(weights)` to `sar_apply_cap_mismatch`.
-
 ### Submodule Imports
 
 ```python
@@ -158,6 +155,9 @@ from adctoolbox.aout import (
     compute_inl_from_ramp,
 )
 ```
+
+For uniform per-weight mismatch instead of Pelgrom unit-cap scaling, pass
+`cap_units=np.ones_like(weights)` to `sar_apply_cap_mismatch`.
 
 ### Default Entry Points
 

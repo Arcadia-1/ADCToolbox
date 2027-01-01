@@ -32,23 +32,16 @@ For test execution details, open `references/testing-guide.md`.
 
 The top-level Python API is controlled by `python/src/adctoolbox/__init__.py`.
 
-If you add a new public flat import:
+If you add a new public API:
 
 1. add it in the relevant submodule
-2. export it in the submodule `__init__.py`
-3. register it in top-level `adctoolbox/__init__.py` with `_export(...)`
+2. export it in the submodule `__init__.py` (`__all__`)
+3. only if it is a core everyday workflow entrypoint, import it and add it to `__all__` in top-level `adctoolbox/__init__.py`
 4. update examples and user-facing skill docs if the new API is user-visible
 
 Do not expose helpers with leading `_`.
 
-Some public tools are intentionally not flat-exported, such as:
-
-- `adctoolbox.siggen.ADC_Signal_Generator`
-- `adctoolbox.toolset.generate_aout_dashboard`
-- `adctoolbox.toolset.generate_dout_dashboard`
-- `adctoolbox.calibration.calibrate_weight_sine_lite`
-- `adctoolbox.fundamentals.validate_aout_data`
-- `adctoolbox.fundamentals.validate_dout_data`
+Specialized, low-level, and unit-conversion public tools stay in their submodules rather than top-level `adctoolbox.__all__` (for example `adctoolbox.siggen`, `adctoolbox.toolset`, `adctoolbox.models`, `adctoolbox.timeinterleave`, unit converters in `adctoolbox.fundamentals`, and secondary helpers in `adctoolbox.calibration` / `spectrum` / `aout` / `dout` / `oversampling`).
 
 If you change these interfaces, update the user guide skill because agents
 rely on that routing.

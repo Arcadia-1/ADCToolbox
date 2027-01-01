@@ -165,6 +165,6 @@ calibrators in this directory are example-only interfaces.
 The packaged examples cover zero-reference histogram INL-LUT correction
 (`exp_cal12_inl_lut_calibration.py`), polynomial/MLP fitting, frozen inference,
 original repository error models, SNDR/SFDR comparisons and combined
-bit-weight/nonlinearity correction. Read their README and theory before choosing
+bit-weight/nonlinearity correction. Read `12_foreground/README.md` before choosing
 reference captures or interpreting learned parameters. The original experiment
 numbers are retained.

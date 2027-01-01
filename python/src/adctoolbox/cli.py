@@ -31,9 +31,16 @@ def copy_examples():
         sys.exit(1)
 
     # 4. Perform copy
+    base_ignore = shutil.ignore_patterns('__pycache__', '*.pyc', '.DS_Store', '*.nbi', '*.nbc')
+
+    def _ignore_examples(directory, names):
+        ignored = set(base_ignore(directory, names))
+        if 'output' in names and (Path(directory) / 'output').is_dir():
+            ignored.add('output')
+        return ignored
+
     try:
-        shutil.copytree(src_dir, dest_dir,
-                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.DS_Store', '*.nbi', '*.nbc', 'output'))
+        shutil.copytree(src_dir, dest_dir, ignore=_ignore_examples)
         
         print(f"\n[Success!] Examples copied to: [{dest_dir}]")
         print("-" * 50)

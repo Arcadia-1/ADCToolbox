@@ -14,6 +14,7 @@ def test_copy_examples_skips_output_directories(tmp_path, monkeypatch):
     out_dir = ex_dir / "output"
     out_dir.mkdir(parents=True)
     (ex_dir / "demo.py").write_text("print('ok')\n", encoding="utf-8")
+    (ex_dir / "output_file").write_text("keep\n", encoding="utf-8")
     (out_dir / "stale.png").write_bytes(b"fake-png")
     (fake_pkg / "__init__.py").write_text("", encoding="utf-8")
 
@@ -25,4 +26,5 @@ def test_copy_examples_skips_output_directories(tmp_path, monkeypatch):
 
     dest = tmp_path / "copied_ex"
     assert (dest / "01_basic" / "demo.py").exists()
+    assert (dest / "01_basic" / "output_file").exists()
     assert not (dest / "01_basic" / "output").exists()

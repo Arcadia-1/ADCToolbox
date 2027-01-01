@@ -248,8 +248,8 @@ robustness). This option is currently Python-only.
 
 | Kind | Use |
 |---|---|
-| Anything re-exported by `adctoolbox.__init__` | `from adctoolbox import X` |
-| Submodule-only public tool (`siggen`, `toolset`, `aout`, `calibration`, `fundamentals`, `spectrum`) | `from adctoolbox.<submodule> import X` |
+| Core workflow entrypoint in `adctoolbox.__init__` | `from adctoolbox import X` |
+| Submodule-only or specialized public tool | `from adctoolbox.<submodule> import X` |
 
 If a flat import fails, check the submodule's `__init__.py` before
 concluding the tool is gone. Top-level `adctoolbox` exports core workflow
