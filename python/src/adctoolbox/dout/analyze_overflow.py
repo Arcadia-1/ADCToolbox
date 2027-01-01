@@ -97,20 +97,26 @@ def analyze_overflow(
     # tolerance of a few ulp per summed term.
     overflow_tolerance = 8 * np.finfo(float).eps * M
 
-    # Calculate normalized residue at each bit position
+    # Calculate normalized residue at each bit position (matching MATLAB bitchk.m)
     for ii in range(M):
         # Weighted sum of remaining bits (from current bit to LSB)
         tmp = raw_code[:, ii:] @ weight[ii:]
 
-        # Normalize by sum of remaining weights
+        # Normalize by sum of remaining weights; when the suffix weight sum is 0,
+        # match MATLAB bitchk.m by setting the normalized residue and envelope to 0
+        # so overflow percentage reports 100% underflow (0% overflow) and ofb/plot
+        # behavior stays well-defined instead of leaving silent NaNs.
         sum_weight = float(np.sum(weight[ii:]))
         if sum_weight == 0.0:
-            continue
-
-        decom = tmp / sum_weight
-        data_decom[:, ii] = decom
-        range_min[ii] = float(np.min(decom))
-        range_max[ii] = float(np.max(decom))
+            decom = np.zeros(N, dtype=float)
+            data_decom[:, ii] = 0.0
+            range_min[ii] = 0.0
+            range_max[ii] = 0.0
+        else:
+            decom = tmp / sum_weight
+            data_decom[:, ii] = decom
+            range_min[ii] = float(np.min(decom))
+            range_max[ii] = float(np.max(decom))
 
         # Calculate overflow percentages
         ovf_percent_zero[ii] = np.sum(decom <= overflow_tolerance) / N * 100

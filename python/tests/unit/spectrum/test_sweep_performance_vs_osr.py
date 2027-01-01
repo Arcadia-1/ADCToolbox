@@ -257,6 +257,8 @@ def test_high_osr_white_noise_no_unconditional_mask_bias():
     assert np.all(np.abs(sndr_auto - truth) < 1.5)
 
     with pytest.raises(ValueError, match="mask_leakage"):
+        sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage="auto")
+    with pytest.raises(ValueError, match="mask_leakage"):
         sweep_performance_vs_osr(y, osr=osr, create_plot=False, mask_leakage="invalid")
 
     # np.bool_ is accepted identically to Python bool
@@ -268,12 +270,78 @@ def test_high_osr_white_noise_no_unconditional_mask_bias():
     np.testing.assert_allclose(r_np_true['sndr'], r_py_true['sndr'], atol=1e-12)
 
 
-def test_shaped_dsm_low_fund_bin_and_dc_leakage_auto_masking():
-    # Round-2 red-team regression (#153):
-    # 1) Low fund_bin (e.g. 3.37 cycles) must NOT truncate upper fundamental
-    #    masking (fund_bin + 1..+3), and auto-masking must match mask_leakage=True.
-    # 2) Shaped 2nd/3rd-order DSMs must detrend the sloped floor so DC and
-    #    fundamental leakage are still caught at high OSR.
+def test_default_preserves_low_freq_tone_flicker_noise_and_drift():
+    # Issue #161: default mask_leakage=False must never mask real low-frequency
+    # in-band errors (bin-1 tones, 1/f flicker noise, or slow drift).
+    from adctoolbox.oversampling import ifilter
+    from adctoolbox.siggen import ADC_Signal_Generator
+
+    # 1) Controlled bin-1 vs bin-3 in-band error tones match analytical SNDR
+    # (note: for a 1-cycle bin-1 sine under Hann windowing, w^2 has a bin-2
+    # component giving exact windowed-power factor 1 - cos(2*phase)/6; at
+    # phase=pi/4 that factor is 1.0, and even at phase=0.4 error is ~0.56 dB
+    # rather than the +7.8 dB bias when bins 0..1 were falsely masked).
+    n = 8192
+    idx = np.arange(n)
+    osr = np.array([128.0, 512.0])
+    rng = np.random.default_rng(0)
+    wn = 1e-4 * rng.standard_normal(n)
+    fund = 0.45 * np.sin(2.0 * np.pi * 37.0 * idx / n + 0.2)
+    sig_pwr = 0.45**2 / 2.0
+    amp_err = 1e-3
+    truth = 10.0 * np.log10(sig_pwr / (amp_err**2 / 2.0 + 1e-8 / osr))
+    for bin_err in (1, 3):
+        y_quad = fund + amp_err * np.sin(2.0 * np.pi * bin_err * idx / n + np.pi / 4) + wn
+        got_quad = sweep_performance_vs_osr(y_quad, osr=osr, create_plot=False)['sndr']
+        np.testing.assert_allclose(got_quad, truth, atol=0.25)
+
+        y_repro = fund + amp_err * np.sin(2.0 * np.pi * bin_err * idx / n + 0.4) + wn
+        got_repro = sweep_performance_vs_osr(y_repro, osr=osr, create_plot=False)['sndr']
+        win_factor = 1.0 - np.cos(0.8) / 6.0 if bin_err == 1 else 1.0
+        truth_win = 10.0 * np.log10(sig_pwr / (win_factor * amp_err**2 / 2.0 + 1e-8 / osr))
+        np.testing.assert_allclose(got_repro, truth_win, atol=0.2)
+        assert np.all(np.abs(got_repro - truth) < 0.8)
+
+    # 2) 1/f flicker noise (alpha in {1.0, 1.5, 2.0}, 60 seeds) matches unmasked identically
+    freqs = np.fft.rfftfreq(n)
+    freqs[0] = 1.0
+    for alpha in (1.0, 1.5, 2.0):
+        shaping = 1.0 / (freqs ** (alpha / 2.0))
+        shaping[0] = 0.0
+        for seed in range(60):
+            r = np.random.default_rng(1000 * int(alpha * 10) + seed)
+            spec = np.fft.rfft(r.standard_normal(n)) * shaping
+            pink = np.fft.irfft(spec, n=n)
+            pink = pink / np.std(pink) * 1e-4
+            y_f = fund + pink
+            s_def = sweep_performance_vs_osr(y_f, osr=[128.0, 512.0], create_plot=False)['sndr']
+            s_off = sweep_performance_vs_osr(
+                y_f, osr=[128.0, 512.0], create_plot=False, mask_leakage=False
+            )['sndr']
+            np.testing.assert_allclose(s_def, s_off, atol=1e-12)
+
+    # 3) Standard apply_drift case matches Hann-windowed brickwall truth (< 0.1 dB)
+    #    and preserves >5 dB of low-frequency drift power that mask_leakage=True drops.
+    gen = ADC_Signal_Generator(N=n, Fs=800e6, Fin=37.0 * 800e6 / n, A=0.49, DC=0.5, seed=42)
+    y_drift = gen.apply_drift(drift_scale=5e-5)
+    osr_d = 128.0
+    sndr_got = sweep_performance_vs_osr(y_drift, osr=osr_d, create_plot=False)['sndr'][0]
+    sndr_masked = sweep_performance_vs_osr(
+        y_drift, osr=osr_d, create_plot=False, mask_leakage=True
+    )['sndr'][0]
+    err_true = y_drift - gen.get_clean_signal()
+    err_true = err_true - np.mean(err_true)
+    win = 0.5 * (1.0 - np.cos(2.0 * np.pi * idx / n))
+    err_w = err_true * win / np.sqrt(np.mean(win**2))
+    err_w_ib = ifilter(err_w, [[0.0, 0.5 / osr_d]]).ravel()
+    sndr_hann_true = 10.0 * np.log10((0.49**2 / 2.0) / np.mean(err_w_ib**2))
+    assert abs(sndr_got - sndr_hann_true) < 0.1
+    assert sndr_masked - sndr_got > 3.0
+
+
+def test_explicit_mask_leakage_true_handles_low_fund_bin_dsm():
+    # Explicit mask_leakage=True must NOT truncate upper fundamental masking
+    # (fund_bin + 1..+3) at small fund_bin (e.g. 3.37 cycles) on 3rd-order DSMs.
     def _sim_dsm3(n_samples, fin_cycles, phase=0.0):
         idx = np.arange(n_samples)
         u = 0.35 * np.sin(2.0 * np.pi * fin_cycles * idx / n_samples + phase)
@@ -291,14 +359,11 @@ def test_shaped_dsm_low_fund_bin_and_dc_leakage_auto_masking():
 
     osr_low = np.array([32.0, 64.0, 128.0, 256.0, 512.0, 1024.0])
     y_low = _sim_dsm3(32768, 3.37)
-    r_auto_low = sweep_performance_vs_osr(y_low, osr=osr_low, create_plot=False, mask_leakage="auto")
     r_true_low = sweep_performance_vs_osr(y_low, osr=osr_low, create_plot=False, mask_leakage=True)
-    np.testing.assert_allclose(r_auto_low['sndr'], r_true_low['sndr'], atol=0.5)
-    assert r_auto_low['sndr'][-1] > 120.0
+    assert r_true_low['sndr'][-1] > 120.0
 
     y_mid = _sim_dsm3(32768, 7.0, phase=1.1)
-    r_auto_mid = sweep_performance_vs_osr(y_mid, osr=np.array([64.0, 256.0, 1024.0]), create_plot=False)
     r_true_mid = sweep_performance_vs_osr(
         y_mid, osr=np.array([64.0, 256.0, 1024.0]), create_plot=False, mask_leakage=True
     )
-    np.testing.assert_allclose(r_auto_mid['sndr'], r_true_mid['sndr'], atol=0.5)
+    assert r_true_mid['sndr'][-1] > 155.0

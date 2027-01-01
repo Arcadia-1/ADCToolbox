@@ -173,7 +173,7 @@ def test_sweep_performance_vs_osr_dsm_sfdr_scalar_and_dc_harmonic_plot():
         q[i] = yq - u
         y[i] = yq
     cs = compute_spectrum(y, osr=64, win_type="blackmanharris")
-    po = sweep_performance_vs_osr(y, osr=[1, 8, 32, 64], create_plot=False)
+    po = sweep_performance_vs_osr(y, osr=[1, 8, 32, 64], create_plot=False, mask_leakage=True)
     assert abs(po["sndr"][-1] - cs["metrics"]["sndr_dbc"]) < 2.0
 
     # 4) Harmonic aliasing to DC (f=0.25 -> H4=0) must not crash on plot
