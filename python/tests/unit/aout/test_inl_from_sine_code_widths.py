@@ -8,7 +8,7 @@ are checked without repeating the histogram calculation.
 import numpy as np
 import pytest
 
-from adctoolbox import compute_inl_from_sine
+from adctoolbox.aout import compute_inl_from_sine
 
 N_SAMPLES = 2**20
 N_CYCLES = 1237  # coprime with N_SAMPLES: the record covers N uniform phases

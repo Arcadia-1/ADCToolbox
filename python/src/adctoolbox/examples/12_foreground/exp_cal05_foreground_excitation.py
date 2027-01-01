@@ -26,8 +26,12 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (build_calibration_features, fit_calibration_polynomial,
-                       fit_calibration_mlp, apply_calibration)
+from adctoolbox.calibration import (
+    build_calibration_features,
+    fit_calibration_polynomial,
+    fit_calibration_mlp,
+    apply_calibration,
+)
 try:
     from . import exp_cal03_foreground_nonlinear as ex
 except ImportError:

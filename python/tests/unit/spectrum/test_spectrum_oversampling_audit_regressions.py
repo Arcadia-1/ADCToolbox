@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from adctoolbox.oversampling import ntf_analyzer, ntfperf, perfosr
+from adctoolbox.oversampling import ntf_analyzer
 from adctoolbox.spectrum import compute_spectrum, plot_spectrum_polar, quick_sndr
 from adctoolbox.spectrum.sweep_performance_vs_osr import sweep_performance_vs_osr
 
@@ -155,9 +155,9 @@ def test_sweep_performance_vs_osr_dsm_sfdr_scalar_and_dc_harmonic_plot():
     r_hd2 = sweep_performance_vs_osr(x_hd2, osr=[1, 2], create_plot=False)
     assert r_hd2["sfdr"][0] == pytest.approx(60.0, abs=0.05)
 
-    # 2) Scalar osr works in both sweep_performance_vs_osr and perfosr
-    osr_out, sndr_out, sfdr_out, enob_out = perfosr(x_hd2, osr=4)
-    assert osr_out.shape == (1,) and np.isfinite(sndr_out[0])
+    # 2) Scalar osr works in sweep_performance_vs_osr
+    r_scalar = sweep_performance_vs_osr(x_hd2, osr=4, create_plot=False)
+    assert r_scalar["osr"].shape == (1,) and np.isfinite(r_scalar["sndr"][0])
 
     # 3) 3rd-order DSM at OSR=64 matches compute_spectrum(blackmanharris)
     n16 = 16384
@@ -192,7 +192,7 @@ def test_ntf_analyzer_bounds_accuracy_and_clean_plotting():
     # Reject invalid bounds
     for fl, fh in ((0.0, 1.0), (0.3, 0.2), (-0.1, 0.2), (0.2, 0.2)):
         with pytest.raises(ValueError, match="Frequency bounds"):
-            ntfperf(([1, -1], [1, 0]), fl, fh)
+            ntf_analyzer(([1, -1], [1, 0]), fl, fh, grid_policy="matlab")
 
     # Plotting must not emit log10(0) or Agg non-interactive warnings, and marker lines must be finite
     fig = plt.figure()

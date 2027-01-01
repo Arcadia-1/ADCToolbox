@@ -182,8 +182,8 @@ def fit_calibration_mlp(features, reference, *, validation_features, validation_
     suffice; no neural-network dependency is required. This is foreground fitting,
     not online adaptation. ``max_iterations`` is an optimizer budget, not epochs.
     The network estimates a residual correction to the affine baseline; its
-    weights are not physical ADC parameters. See the packaged FOREGROUND_THEORY.md
-    for equations, reference requirements and measured-hardware literature.
+    weights are not physical ADC parameters. See ``examples/12_foreground/README.md``
+    for protocol scope and reference requirements.
     """
     x, layout = _unpack_features(features)
     y = _reference(reference, len(x))

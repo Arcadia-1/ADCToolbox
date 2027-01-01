@@ -5,7 +5,8 @@ This script demonstrates using the analyze_spectrum function for performing stan
 """
 import numpy as np
 import matplotlib.pyplot as plt
-from adctoolbox import analyze_spectrum, find_coherent_frequency, amplitudes_to_snr, snr_to_nsd
+from adctoolbox import analyze_spectrum, find_coherent_frequency
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 N_fft = 2**13
 Fs = 100e6

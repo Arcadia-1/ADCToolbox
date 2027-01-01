@@ -14,10 +14,10 @@ buffer-validation tier — what `SKILL.md` builds the basic workflow on.
 from adctoolbox import (
     analyze_spectrum,
     analyze_spectrum_polar,
+    sweep_performance_vs_osr,
     find_coherent_frequency,
     fit_sine_4param,
     calibrate_weight_sine,
-    scale_calibration_output,
 )
 ```
 
@@ -25,9 +25,9 @@ from adctoolbox import (
 
 ```python
 from adctoolbox.siggen import ADC_Signal_Generator
-from adctoolbox.calibration import calibrate_weight_sine_lite
+from adctoolbox.calibration import calibrate_weight_sine_lite, scale_calibration_output
 from adctoolbox.fundamentals import validate_aout_data, validate_dout_data
-from adctoolbox.spectrum import compute_spectrum
+from adctoolbox.spectrum import compute_spectrum, quick_sndr, analyze_spectrum_virtuoso
 ```
 
 ### Default Entry Points
@@ -45,8 +45,9 @@ from adctoolbox.spectrum import compute_spectrum
 
 ## Dither calibration
 
-Public imports: `from adctoolbox import DitherGainTracker, apply_dither_gain,
-DitherHDCTracker` (also available from `adctoolbox.calibration`).
+Public imports: `from adctoolbox import DitherGainTracker, DitherHDCTracker`
+and `from adctoolbox.calibration import apply_dither_gain` (all three also live
+in `adctoolbox.calibration`).
 
 - Gain-only: construct with the stage's facts, `DitherGainTracker(
   probe_amplitude=..., initial_gain=..., backend_bits=..., gain_bounds=(lo, hi))`;
@@ -68,8 +69,8 @@ DitherHDCTracker` (also available from `adctoolbox.calibration`).
   `adctoolbox[accel]` (Numba) for long captures.
 
 Use existing `11_calibration/exp_cal01_dither_background.py` and
-`exp_cal08_hdc_fixed.py` for complete simulations. `DITHER_GUIDE.md` and
-`HDC_FIXED.md` hold the physical assumptions and derivations. Other
+`exp_cal08_hdc_fixed.py` for complete simulations; see `11_calibration/README.md`
+and `docs/experiments/` for physical assumptions and derivations. Other
 architecture experiments are not interchangeable estimators.
 
 ## Histogram INL-LUT, Split-ADC, DEM/DWA & TI Background Calibration
@@ -88,13 +89,14 @@ architecture experiments are not interchangeable estimators.
   `SplitADCCalibrator(w_nom, method="rls" | "nlms")`.
   See `11_calibration/exp_cal13_split_adc_background.py`.
 - **Multi-bit DAC DEM / DWA mismatch shaping**:
-  `from adctoolbox import dem_select, dwa_select, dac_mismatch_output`
+  `from adctoolbox.oversampling import dem_select, dwa_select, dac_mismatch_output`
+  (with `dem_select` also re-exported at top-level `adctoolbox`).
   Produces `(N, M)` binary selection matrices (`thermometer`, `random`, `dwa`,
   `bidwa`, `filo_dwa`, `rdwa`, `vq1`, `vq2`) directly compatible with
   `selection @ unit_weights` and `calibrate_weight_sine(selection, osr=...)`.
   See `10_oversampling/exp_o06_dwa_dem_vs_calibration.py`.
 - **TI-ADC background calibration**:
-  `from adctoolbox import estimate_skew_direction_mad, estimate_skew_msd, TIBackgroundCalibrator`
+  `from adctoolbox.timeinterleave import estimate_skew_direction_mad, estimate_skew_msd, TIBackgroundCalibrator`
   Blind skew polarity (`estimate_skew_direction_mad`) for VDL steering,
   quantitative MSD + Parseval-slope skew estimation (`estimate_skew_msd`), and
   block-causal closed-loop offset/gain/skew tracking (`TIBackgroundCalibrator`).
@@ -125,44 +127,37 @@ from adctoolbox import (
     analyze_overflow,
     analyze_weight_radix,
     analyze_enob_sweep,
-    plot_residual_scatter,
-    calculate_walden_fom,
-    calculate_schreier_fom,
-    calculate_thermal_noise_limit,
-    calculate_jitter_limit,
-    db_to_mag,
-    mag_to_db,
-    db_to_power,
-    power_to_db,
-    snr_to_enob,
-    enob_to_snr,
-    snr_to_nsd,
-    nsd_to_snr,
-    bin_to_freq,
-    freq_to_bin,
-    fold_frequency_to_nyquist,
-    vpp_for_target_dbfs,
-    sar_ideal_weights,
-    sar_apply_cap_mismatch,
-    sar_convert,
-    sar_reconstruct,
+    ifilter,
     ntf_analyzer,
+    dem_select,
 )
 ```
-
-For uniform per-weight mismatch instead of Pelgrom unit-cap scaling, pass
-`cap_units=np.ones_like(weights)` to `sar_apply_cap_mismatch`.
 
 ### Submodule Imports
 
 ```python
 from adctoolbox.toolset import generate_aout_dashboard, generate_dout_dashboard
-from adctoolbox.fundamentals import convert_cap_to_weight
+from adctoolbox.fundamentals import (
+    convert_cap_to_weight,
+    calculate_walden_fom, calculate_schreier_fom,
+    calculate_thermal_noise_limit, calculate_jitter_limit,
+    db_to_mag, mag_to_db, db_to_power, power_to_db,
+    snr_to_enob, enob_to_snr, snr_to_nsd, nsd_to_snr,
+    bin_to_freq, freq_to_bin, fold_frequency_to_nyquist,
+    vpp_for_target_dbfs,
+)
+from adctoolbox.models import (
+    sar_ideal_weights, sar_apply_cap_mismatch, sar_convert, sar_reconstruct,
+)
+from adctoolbox.dout import plot_residual_scatter
 from adctoolbox.aout import (
     analyze_phase_plane, analyze_error_phase_plane, decompose_harmonic_error,
     compute_inl_from_ramp,
 )
 ```
+
+For uniform per-weight mismatch instead of Pelgrom unit-cap scaling, pass
+`cap_units=np.ones_like(weights)` to `sar_apply_cap_mismatch`.
 
 ### Default Entry Points
 

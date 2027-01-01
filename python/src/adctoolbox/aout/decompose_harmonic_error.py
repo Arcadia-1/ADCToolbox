@@ -9,21 +9,7 @@ import numpy as np
 from typing import Any
 from adctoolbox.aout._fit_sine_harmonics import _fit_sine_harmonics
 from adctoolbox.fundamentals.fit_sine_4param import fit_sine_4param
-
-def _contains_bool_or_complex(value) -> bool:
-    """Return True if value (or any nested element) is boolean or complex."""
-    if isinstance(value, np.ndarray):
-        if value.dtype == np.bool_ or np.iscomplexobj(value):
-            return True
-        if value.dtype == object:
-            return any(_contains_bool_or_complex(v) for v in value.ravel())
-        return False
-    if isinstance(value, (bool, np.bool_, complex, np.complexfloating)):
-        return True
-    if isinstance(value, (tuple, list)):
-        return any(_contains_bool_or_complex(v) for v in value)
-    raw = np.asarray(value)
-    return raw.dtype == np.bool_ or np.iscomplexobj(raw)
+from adctoolbox.fundamentals.validate import _resolve_max_scale_span
 
 
 def _resolve_scale_range(
@@ -38,27 +24,7 @@ def _resolve_scale_range(
     """
     if max_scale_range is None:
         return float(np.max(sig_avg) - np.min(sig_avg))
-
-    if _contains_bool_or_complex(max_scale_range):
-        raise ValueError(
-            f"max_scale_range must be a real positive scalar or (min, max) pair, got {max_scale_range!r}"
-        )
-
-    if np.ndim(max_scale_range) > 0:
-        arr = np.asarray(max_scale_range, dtype=float)
-        if arr.ndim != 1 or arr.size != 2:
-            raise ValueError(
-                f"max_scale_range sequence must have 2 elements (min, max), got shape {arr.shape}"
-            )
-        lo, hi = float(arr[0]), float(arr[1])
-        if not (np.isfinite(lo) and np.isfinite(hi)) or hi <= lo:
-            raise ValueError(f"max_scale_range (min, max) must be finite with max > min, got ({lo}, {hi})")
-        return hi - lo
-
-    peak = float(max_scale_range)
-    if not np.isfinite(peak) or peak <= 0.0:
-        raise ValueError(f"max_scale_range scalar peak must be finite and > 0, got {max_scale_range!r}")
-    return 2.0 * peak
+    return _resolve_max_scale_span(max_scale_range)
 
 
 def decompose_harmonic_error(

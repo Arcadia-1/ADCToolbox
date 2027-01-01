@@ -1,4 +1,4 @@
-"""Shared three-PN architecture experiments; see DITHER_GUIDE.md.
+"""Shared three-PN architecture experiments; see README.md.
 
 Run directly with no arguments for a fast single-seed sweep into
 output/pn_architectures/ (refreshed when --output is omitted). Pass --full for

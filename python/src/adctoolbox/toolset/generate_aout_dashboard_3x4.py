@@ -4,18 +4,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-from adctoolbox.spectrum import analyze_spectrum
-from adctoolbox.spectrum import analyze_spectrum_polar
-from adctoolbox.aout import analyze_error_by_value
-from adctoolbox.aout import analyze_error_by_phase
-from adctoolbox.aout import analyze_decomposition_time
-from adctoolbox.aout import analyze_decomposition_polar
 from adctoolbox.aout import analyze_error_spectrum
 from adctoolbox.aout import analyze_error_envelope_spectrum
-from adctoolbox.aout import analyze_error_autocorr
-from adctoolbox.aout import analyze_error_pdf
 from adctoolbox.aout import analyze_phase_plane
 from adctoolbox.aout import analyze_error_phase_plane
+from adctoolbox.toolset.generate_aout_dashboard import _populate_core_aout_panels
 
 def generate_aout_dashboard(signal, fs=1.0, freq=None, output_path=None, resolution=12, show=False):
     """
@@ -46,84 +39,14 @@ def generate_aout_dashboard(signal, fs=1.0, freq=None, output_path=None, resolut
     """
 
     signal = np.asarray(signal).flatten()
-
-    # Calculate normalized frequency if freq is provided
     norm_freq = freq / fs if freq is not None else None
     fit_kwargs = {"max_iterations": 0} if norm_freq is not None else {}
 
-    # Create 3x4 panel
     fig, axes = plt.subplots(3, 4, figsize=(32, 18))
     axes = axes.flatten()
-
-    # Recreate polar axes for plots that need them (plot 2 and plot 6)
-    fig.delaxes(axes[1])
-    axes[1] = fig.add_subplot(3, 4, 2, projection='polar')
-    fig.delaxes(axes[5])
-    axes[5] = fig.add_subplot(3, 4, 6, projection='polar')
-
-    # Plot 1: analyze_spectrum
-    plt.sca(axes[0])
-    analyze_spectrum(signal, fs=fs)
-    axes[0].set_title('(1) Spectrum', fontsize=12, fontweight='bold')
-
-    # Plot 2: analyze_spectrum_polar
-    plt.sca(axes[1])
-    analyze_spectrum_polar(signal, fs=fs)
-    axes[1].set_title('(2) Spectrum Polar', fontsize=12, fontweight='bold', pad=20)
-
-    # Plot 3: analyze_error_by_value
-    analyze_error_by_value(
-        signal,
-        norm_freq=norm_freq,
-        ax=axes[2],
-        title='(3) Error by Value',
-        **fit_kwargs,
-    )
-
-    # Plot 4: analyze_error_by_phase
-    analyze_error_by_phase(
-        signal,
-        norm_freq=norm_freq,
-        ax=axes[3],
-        title='(4) Error by Phase',
-        **fit_kwargs,
-    )
-
-    # Plot 5: analyze_decomposition_time
-    analyze_decomposition_time(
-        signal,
-        ax=axes[4],
-        title='(5) Decomposition Time',
-        frequency=norm_freq,
-        **fit_kwargs,
-    )
-
-    # Plot 6: analyze_decomposition_polar
-    analyze_decomposition_polar(
-        signal,
-        ax=axes[5],
-        title='(6) Decomposition Polar',
-        frequency=norm_freq,
-        **fit_kwargs,
-    )
-
-    # Plot 7: analyze_error_pdf
-    analyze_error_pdf(
-        signal,
-        resolution=resolution,
-        frequency=norm_freq,
-        ax=axes[6],
-        title='(7) Error PDF',
-        **fit_kwargs,
-    )
-
-    # Plot 8: analyze_error_autocorr
-    analyze_error_autocorr(
-        signal,
-        frequency=norm_freq,
-        ax=axes[7],
-        title='(8) Error Autocorrelation',
-        **fit_kwargs,
+    _populate_core_aout_panels(
+        fig, axes, 3, 4, signal, fs, norm_freq, resolution, fit_kwargs,
+        bold_titles=True, short_decomp_titles=True,
     )
 
     # Plot 9: analyze_error_spectrum

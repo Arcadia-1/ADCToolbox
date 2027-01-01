@@ -7,7 +7,8 @@ This example demonstrates:
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import find_coherent_frequency, amplitudes_to_snr, snr_to_nsd, analyze_spectrum
+from adctoolbox import find_coherent_frequency, analyze_spectrum
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

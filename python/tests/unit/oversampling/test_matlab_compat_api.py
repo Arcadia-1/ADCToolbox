@@ -1,17 +1,12 @@
-"""MATLAB-compatible oversampling API tests."""
+"""Oversampling core API and MATLAB grid-policy parity tests."""
 
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
+import pytest
 from scipy import signal
 
-from adctoolbox import (
-    ifilter,
-    ntf_analyzer,
-    ntfperf,
-    perfosr,
-    sweep_performance_vs_osr,
-)
+from adctoolbox import ifilter, ntf_analyzer, sweep_performance_vs_osr
 from adctoolbox.oversampling import ifilter as ifilter_from_submodule
 
 
@@ -45,81 +40,45 @@ def test_ifilter_rejects_invalid_frequency_bands():
     x = np.ones(16)
 
     for bands in ([[0.1, 0.6]], [[-0.1, 0.2]], [[0.1, 0.2, 0.3]]):
-        try:
+        with pytest.raises(ValueError):
             ifilter(x, bands)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError(f"Expected ValueError for bands={bands}")
 
 
-def test_perfosr_returns_matlab_order_and_matches_existing_core():
+def test_sweep_performance_vs_osr_matches_matlab_unmasked_semantics():
     n = 1024
     rng = np.random.default_rng(0)
     t = np.arange(n)
     data = 0.5 * np.sin(2 * np.pi * 0.05 * t) + 0.002 * rng.normal(size=n)
     osr = np.array([2, 4, 8, 16])
 
-    osr_out, sndr, sfdr, enob = perfosr(data, osr=osr, disp=False)
-    core = sweep_performance_vs_osr(data, osr=osr, create_plot=False)
-
-    np.testing.assert_allclose(osr_out, core["osr"])
-    np.testing.assert_allclose(sndr, core["sndr"])
-    np.testing.assert_allclose(sfdr, core["sfdr"])
-    np.testing.assert_allclose(enob, core["enob"])
+    res = sweep_performance_vs_osr(data, osr=osr, create_plot=False, mask_leakage=False)
+    assert res["osr"].shape == (4,)
+    assert np.all(np.isfinite(res["sndr"]))
+    assert np.all(np.isfinite(res["sfdr"]))
+    assert np.all(np.isfinite(res["enob"]))
 
 
-def test_perfosr_rejects_invalid_matlab_style_parameters():
-    data = np.sin(2 * np.pi * 0.05 * np.arange(128))
-
-    for kwargs in ({"osr": [1, 0]}, {"harmonic": 0}, {"smooth": 0}):
-        try:
-            perfosr(data, **kwargs)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError(f"Expected ValueError for kwargs={kwargs}")
-
-
-def test_ntfperf_uses_matlab_grid_policy():
-    ntf = signal.TransferFunction([1, -1], [1, 0], dt=1)
-
-    expected = ntf_analyzer(
-        ntf,
-        0,
-        0.5 / 16,
-        is_plot=0,
-        n_grid=2048,
-        grid_policy="matlab",
-    )
-    actual = ntfperf(ntf, 0, 0.5 / 16, disp=False, n_grid=2048)
-
-    assert actual == expected
-
-
-def test_ntf_analyzer_default_keeps_python_grid_policy():
+def test_ntf_analyzer_matlab_and_python_grid_policies():
     ntf = signal.TransferFunction([1, -1], [1, 0], dt=1)
 
     default_policy = ntf_analyzer(ntf, 0, 0.5 / 16, is_plot=0, n_grid=2048)
     explicit_python_policy = ntf_analyzer(
-        ntf,
-        0,
-        0.5 / 16,
-        is_plot=0,
-        n_grid=2048,
-        grid_policy="python",
+        ntf, 0, 0.5 / 16, is_plot=0, n_grid=2048, grid_policy="python"
+    )
+    matlab_policy = ntf_analyzer(
+        ntf, 0, 0.5 / 16, is_plot=0, n_grid=2048, grid_policy="matlab"
     )
 
     assert default_policy == explicit_python_policy
+    assert abs(matlab_policy - explicit_python_policy) < 0.1
+    fine_py = ntf_analyzer(ntf, 0, 0.5 / 16, is_plot=0, n_grid=20_000, grid_policy="python")
+    fine_mat = ntf_analyzer(ntf, 0, 0.5 / 16, is_plot=0, n_grid=20_000, grid_policy="matlab")
+    assert abs(fine_mat - fine_py) < 0.01
 
 
 def test_ntf_analyzer_rejects_unknown_grid_policy():
     ntf = signal.TransferFunction([1, -1], [1, 0], dt=1)
 
     for kwargs in ({"grid_policy": "octave"}, {"n_grid": 0}):
-        try:
+        with pytest.raises(ValueError):
             ntf_analyzer(ntf, 0, 0.5 / 16, is_plot=0, **kwargs)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError(f"Expected ValueError for kwargs={kwargs}")

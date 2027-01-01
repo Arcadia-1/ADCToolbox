@@ -33,14 +33,7 @@ from __future__ import annotations
 
 import numpy as np
 
-
-def _validate_real(value, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
-        raise ValueError(f"{name} must be a finite real number, got {value!r}")
-    out = float(value)
-    if not np.isfinite(out):
-        raise ValueError(f"{name} must be finite, got {value!r}")
-    return out
+from adctoolbox.fundamentals.validate import _validate_real_scalar as _validate_real
 
 
 def _validate_nominal_weights(

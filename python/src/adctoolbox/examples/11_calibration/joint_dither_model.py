@@ -1,7 +1,7 @@
 """Joint dither experiment helpers; educational example, not public API.
 
 One 1.5-bit capacitor stage, followed by a two-tap linear path and a
-memoryless compressive amplifier. See JOINT_DITHER.md for the charge equation,
+memoryless compressive amplifier. See README.md for the charge equation,
 injection convention, observable moments, and limits of this model.
 """
 from __future__ import annotations

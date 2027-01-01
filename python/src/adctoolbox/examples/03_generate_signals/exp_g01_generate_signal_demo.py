@@ -6,7 +6,8 @@ Generates clean signal and three thermal noise levels for comparison.
 
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import find_coherent_frequency, amplitudes_to_snr, snr_to_nsd, analyze_spectrum
+from adctoolbox import find_coherent_frequency, analyze_spectrum
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 from adctoolbox.siggen import ADC_Signal_Generator
 
 # Setup output directory

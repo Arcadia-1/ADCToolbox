@@ -23,14 +23,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (
-    SplitADCCalibrator,
-    analyze_spectrum,
-    find_coherent_frequency,
-    sar_apply_cap_mismatch,
-    sar_convert,
-    sar_ideal_weights,
-)
+from adctoolbox import SplitADCCalibrator, analyze_spectrum, find_coherent_frequency
+from adctoolbox.models import sar_apply_cap_mismatch, sar_convert, sar_ideal_weights
 
 
 def split_sar_capture(

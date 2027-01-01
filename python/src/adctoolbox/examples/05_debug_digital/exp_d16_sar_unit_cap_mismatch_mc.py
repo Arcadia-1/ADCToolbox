@@ -19,15 +19,14 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (
-    analyze_weight_radix,
-    calibrate_weight_sine,
-    quick_sndr,
+from adctoolbox import analyze_weight_radix, calibrate_weight_sine
+from adctoolbox.models import (
     sar_apply_cap_mismatch,
     sar_convert,
     sar_ideal_weights,
     sar_reconstruct,
 )
+from adctoolbox.spectrum import quick_sndr
 
 
 output_dir = Path(__file__).parent / "output"

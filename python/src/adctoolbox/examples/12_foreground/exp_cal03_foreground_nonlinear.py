@@ -25,8 +25,13 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (analyze_spectrum, apply_calibration, build_calibration_features,
-                       fit_calibration_polynomial, fit_calibration_mlp)
+from adctoolbox import analyze_spectrum
+from adctoolbox.calibration import (
+    apply_calibration,
+    build_calibration_features,
+    fit_calibration_polynomial,
+    fit_calibration_mlp,
+)
 try:
     from . import foreground_benchmark as fb
     from .foreground_metrics import metrics

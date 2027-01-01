@@ -7,7 +7,7 @@ from dataclasses import dataclass, asdict
 
 import numpy as np
 
-from adctoolbox import build_calibration_features
+from adctoolbox.calibration import build_calibration_features
 from adctoolbox.siggen import ADC_Signal_Generator
 
 

@@ -2,7 +2,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 import time
 from pathlib import Path
-from adctoolbox import freq_to_bin, analyze_enob_sweep
+from adctoolbox import analyze_enob_sweep
+from adctoolbox.fundamentals import freq_to_bin
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

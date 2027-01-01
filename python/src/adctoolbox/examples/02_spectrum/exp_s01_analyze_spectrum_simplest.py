@@ -4,7 +4,8 @@ Basic demo: Spectrum analysis with interactive plot.
 This script demonstrates using the analyze_spectrum function for performing standard FFT analysis and displaying the interactive plot.
 """
 import numpy as np
-from adctoolbox import analyze_spectrum, amplitudes_to_snr, snr_to_nsd
+from adctoolbox import analyze_spectrum
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 N_fft = 2**13
 Fs = 100e6

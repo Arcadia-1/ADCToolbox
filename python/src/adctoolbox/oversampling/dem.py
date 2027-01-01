@@ -26,6 +26,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from adctoolbox.fundamentals.validate import (
+    _validate_positive_int,
+    _validate_real_scalar as _validate_real,
+)
+
 
 _VALID_METHODS = (
     "thermometer",
@@ -38,21 +43,6 @@ _VALID_METHODS = (
     "vq1",
     "vq2",
 )
-
-
-def _validate_positive_int(value, name: str) -> int:
-    if not isinstance(value, (int, np.integer)) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"{name} must be a positive integer, got {value!r}")
-    return int(value)
-
-
-def _validate_real(value, name: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
-        raise ValueError(f"{name} must be a finite real number, got {value!r}")
-    out = float(value)
-    if not np.isfinite(out):
-        raise ValueError(f"{name} must be finite, got {value!r}")
-    return out
 
 
 def _validate_codes(codes: np.ndarray, num_elements: int) -> np.ndarray:

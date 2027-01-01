@@ -79,7 +79,7 @@ current packaged examples under `python/src/adctoolbox/examples/`.
 - Blind Split-ADC background bit-weight calibration (RLS vs. NLMS, wideband):
   `11_calibration/exp_cal13_split_adc_background.py`
 - NTF theory and performance-vs-OSR sweep:
-  `10_oversampling/exp_o03_ntfperf_perfosr.py`
+  `10_oversampling/exp_o03_ntf_and_osr_sweep.py`
 
 ## Practical Notes
 

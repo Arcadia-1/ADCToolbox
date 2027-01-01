@@ -13,6 +13,64 @@ from adctoolbox.aout import analyze_decomposition_polar
 from adctoolbox.aout import analyze_error_pdf
 from adctoolbox.aout import analyze_error_autocorr
 
+def _populate_core_aout_panels(
+    fig,
+    axes,
+    nrows: int,
+    ncols: int,
+    signal: np.ndarray,
+    fs: float,
+    norm_freq,
+    resolution: int,
+    fit_kwargs: dict,
+    *,
+    bold_titles: bool = False,
+    short_decomp_titles: bool = False,
+) -> None:
+    """Populate the shared first 8 AOUT diagnostic panels on ``axes[0..7]``."""
+    fig.delaxes(axes[1])
+    axes[1] = fig.add_subplot(nrows, ncols, 2, projection='polar')
+    fig.delaxes(axes[5])
+    axes[5] = fig.add_subplot(nrows, ncols, 6, projection='polar')
+
+    title_kw = {'fontsize': 12, 'fontweight': 'bold'} if bold_titles else {'fontsize': 12}
+
+    plt.sca(axes[0])
+    analyze_spectrum(signal, fs=fs)
+    axes[0].set_title('(1) Spectrum', **title_kw)
+
+    plt.sca(axes[1])
+    analyze_spectrum_polar(signal, fs=fs)
+    axes[1].set_title('(2) Spectrum Polar', pad=20, **title_kw)
+
+    analyze_error_by_value(
+        signal, norm_freq=norm_freq, ax=axes[2], title='(3) Error by Value', **fit_kwargs
+    )
+    analyze_error_by_phase(
+        signal, norm_freq=norm_freq, ax=axes[3], title='(4) Error by Phase', **fit_kwargs
+    )
+    analyze_decomposition_time(
+        signal,
+        frequency=norm_freq,
+        ax=axes[4],
+        title='(5) Decomposition Time' if short_decomp_titles else '(5) Time Domain Error Decomposition',
+        **fit_kwargs,
+    )
+    analyze_decomposition_polar(
+        signal,
+        frequency=norm_freq,
+        ax=axes[5],
+        title='(6) Decomposition Polar' if short_decomp_titles else '(6) Polar Plot of Error Decomposition',
+        **fit_kwargs,
+    )
+    analyze_error_pdf(
+        signal, resolution=resolution, frequency=norm_freq, ax=axes[6], title='(7) Error PDF', **fit_kwargs
+    )
+    analyze_error_autocorr(
+        signal, frequency=norm_freq, ax=axes[7], title='(8) Error Autocorrelation', **fit_kwargs
+    )
+
+
 def generate_aout_dashboard(signal, fs=1.0, freq=None, output_path=None, resolution=12):
     """
     Generate comprehensive analysis dashboard with 8 subplots in a 2x4 panel.
@@ -40,48 +98,15 @@ def generate_aout_dashboard(signal, fs=1.0, freq=None, output_path=None, resolut
     """
 
     signal = np.asarray(signal).flatten()
-
-    # Calculate normalized frequency if freq is provided
     norm_freq = freq / fs if freq is not None else None
     fit_kwargs = {"max_iterations": 0} if norm_freq is not None else {}
 
-    # Create 2x4 panel
     fig, axes = plt.subplots(2, 4, figsize=(26, 12))
     axes = axes.flatten()
-
-    # Recreate polar axes for plots that need them (plot 2 and plot 6)
-    fig.delaxes(axes[1])
-    axes[1] = fig.add_subplot(2, 4, 2, projection='polar')
-    fig.delaxes(axes[5])
-    axes[5] = fig.add_subplot(2, 4, 6, projection='polar')
-
-    # Plot 1: analyze_spectrum
-    plt.sca(axes[0])
-    analyze_spectrum(signal, fs=fs)
-    axes[0].set_title('(1) Spectrum', fontsize=12)
-
-    # Plot 2: analyze_spectrum_polar
-    plt.sca(axes[1])
-    analyze_spectrum_polar(signal, fs=fs)
-    axes[1].set_title('(2) Spectrum Polar', fontsize=12, pad=20)
-
-    # Plot 3: analyze_error_by_value
-    analyze_error_by_value(signal, norm_freq=norm_freq, ax=axes[2], title='(3) Error by Value', **fit_kwargs)
-
-    # Plot 4: analyze_error_by_phase
-    analyze_error_by_phase(signal, norm_freq=norm_freq, ax=axes[3], title='(4) Error by Phase', **fit_kwargs)
-
-    # Plot 5: analyze_decomposition_time
-    analyze_decomposition_time(signal, frequency=norm_freq, ax=axes[4], title='(5) Time Domain Error Decomposition', **fit_kwargs)
-
-    # Plot 6: analyze_decomposition_polar
-    analyze_decomposition_polar(signal, frequency=norm_freq, ax=axes[5], title='(6) Polar Plot of Error Decomposition', **fit_kwargs)
-
-    # Plot 7: analyze_error_pdf
-    analyze_error_pdf(signal, resolution=resolution, frequency=norm_freq, ax=axes[6], title='(7) Error PDF', **fit_kwargs)
-
-    # Plot 8: analyze_error_autocorr
-    analyze_error_autocorr(signal, frequency=norm_freq, ax=axes[7], title='(8) Error Autocorrelation', **fit_kwargs)
+    _populate_core_aout_panels(
+        fig, axes, 2, 4, signal, fs, norm_freq, resolution, fit_kwargs,
+        bold_titles=False, short_decomp_titles=False,
+    )
 
     plt.tight_layout()
     if output_path is not None:

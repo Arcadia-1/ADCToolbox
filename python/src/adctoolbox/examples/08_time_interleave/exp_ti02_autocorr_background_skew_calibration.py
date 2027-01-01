@@ -33,11 +33,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-from adctoolbox import (
-    analyze_spectrum,
-    estimate_skew_direction_mad,
-    find_coherent_frequency,
-)
+from adctoolbox import analyze_spectrum, find_coherent_frequency
+from adctoolbox.timeinterleave import estimate_skew_direction_mad
 
 from variable_delay_line import TIMultiSampler, VariableDelayLine
 

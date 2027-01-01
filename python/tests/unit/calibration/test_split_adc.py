@@ -8,10 +8,8 @@ from adctoolbox import (
     analyze_spectrum,
     calibrate_weight_split_adc,
     find_coherent_frequency,
-    sar_apply_cap_mismatch,
-    sar_convert,
-    sar_ideal_weights,
 )
+from adctoolbox.models import sar_apply_cap_mismatch, sar_convert, sar_ideal_weights
 
 
 def _split_capture(vin, w_a, w_b, *, offset_split=0.02, noise_rms=0.0, rng=None):

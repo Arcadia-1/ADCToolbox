@@ -17,7 +17,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import calibrate_weight_sine, scale_calibration_output
+from adctoolbox import calibrate_weight_sine
+from adctoolbox.calibration import scale_calibration_output
 from adctoolbox.models import sar_convert, sar_ideal_weights
 from adctoolbox.spectrum import compute_spectrum
 

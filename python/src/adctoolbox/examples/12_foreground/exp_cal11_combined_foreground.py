@@ -24,8 +24,13 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (apply_calibration, calibrate_weight_sine,
-                       scale_calibration_output, fit_calibration_polynomial, fit_calibration_mlp)
+from adctoolbox import calibrate_weight_sine
+from adctoolbox.calibration import (
+    apply_calibration,
+    scale_calibration_output,
+    fit_calibration_polynomial,
+    fit_calibration_mlp,
+)
 from adctoolbox.models import sar_convert, sar_ideal_weights, sar_reconstruct
 from adctoolbox.siggen import ADC_Signal_Generator
 try:

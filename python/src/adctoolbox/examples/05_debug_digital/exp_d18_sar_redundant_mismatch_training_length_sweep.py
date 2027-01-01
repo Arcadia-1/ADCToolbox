@@ -30,12 +30,9 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from adctoolbox import (
-    calibrate_weight_sine,
-    quick_sndr,
-    sar_apply_cap_mismatch,
-    sar_convert,
-)
+from adctoolbox import calibrate_weight_sine
+from adctoolbox.models import sar_apply_cap_mismatch, sar_convert
+from adctoolbox.spectrum import quick_sndr
 
 
 output_dir = Path(__file__).parent / "output"

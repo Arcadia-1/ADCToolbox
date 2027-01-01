@@ -11,7 +11,8 @@ import importlib
 import numpy as np
 import pytest
 
-from adctoolbox import quick_sndr, analyze_spectrum
+from adctoolbox import analyze_spectrum
+from adctoolbox.spectrum import quick_sndr
 from adctoolbox.spectrum.compute_spectrum import compute_spectrum
 from adctoolbox.spectrum._window import _get_default_side_bin
 

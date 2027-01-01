@@ -5,7 +5,7 @@ and sampling frequency, demonstrating the relationship: SNR = Psignal - NSD - 10
 
 import numpy as np
 import matplotlib.pyplot as plt
-from adctoolbox import snr_to_nsd, nsd_to_snr
+from adctoolbox.fundamentals import snr_to_nsd, nsd_to_snr
 from pathlib import Path
 
 output_dir = Path(__file__).parent / "output"

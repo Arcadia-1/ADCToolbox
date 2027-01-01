@@ -12,7 +12,7 @@ from pathlib import Path
 from adctoolbox.spectrum.analyze_spectrum import analyze_spectrum
 from adctoolbox.spectrum.compute_spectrum import compute_spectrum
 from adctoolbox.fundamentals.frequency import find_coherent_frequency
-from adctoolbox import amplitudes_to_snr, snr_to_nsd
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 
 # Create output directory for test figures

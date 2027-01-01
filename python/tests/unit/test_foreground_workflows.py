@@ -5,8 +5,12 @@ import json
 import numpy as np
 import pytest
 
-from adctoolbox import (apply_calibration, build_calibration_features,
-                       fit_calibration_polynomial, fit_calibration_mlp)
+from adctoolbox.calibration import (
+    apply_calibration,
+    build_calibration_features,
+    fit_calibration_polynomial,
+    fit_calibration_mlp,
+)
 
 
 def test_history_streaming_matches_whole_record_and_does_not_invent_startup():

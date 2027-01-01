@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from adctoolbox import fractional_delay_farrow, fractional_delay_fft
+from adctoolbox.timeinterleave import fractional_delay_farrow, fractional_delay_fft
 from adctoolbox.timeinterleave import calibrate_foreground
 
 

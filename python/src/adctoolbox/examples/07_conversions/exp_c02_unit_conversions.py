@@ -4,11 +4,25 @@ ENOB/SNR, and NSD. Tests bidirectional conversions to verify accuracy (forward a
 """
 import numpy as np
 from pathlib import Path
-from adctoolbox import (db_to_mag, mag_to_db, db_to_power, power_to_db,
-                         lsb_to_volts, volts_to_lsb, bin_to_freq, freq_to_bin,
-                         snr_to_enob, enob_to_snr, snr_to_nsd, nsd_to_snr,
-                         dbm_to_vrms, vrms_to_dbm, dbm_to_mw, mw_to_dbm,
-                         sine_amplitude_to_power)
+from adctoolbox.fundamentals import (
+    db_to_mag,
+    mag_to_db,
+    db_to_power,
+    power_to_db,
+    lsb_to_volts,
+    volts_to_lsb,
+    bin_to_freq,
+    freq_to_bin,
+    snr_to_enob,
+    enob_to_snr,
+    snr_to_nsd,
+    nsd_to_snr,
+    dbm_to_vrms,
+    vrms_to_dbm,
+    dbm_to_mw,
+    mw_to_dbm,
+    sine_amplitude_to_power,
+)
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

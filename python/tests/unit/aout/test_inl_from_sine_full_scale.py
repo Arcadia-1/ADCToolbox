@@ -8,7 +8,7 @@ whatever the span of the data.
 import numpy as np
 import pytest
 
-from adctoolbox import compute_inl_from_sine
+from adctoolbox.aout import compute_inl_from_sine
 
 NUM_BITS = 8
 N_SAMPLES = 2**18

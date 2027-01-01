@@ -134,7 +134,7 @@ python 05_debug_digital/exp_d02_cal_weight_sine.py
 |---|---|
 | `exp_o01_noise_shaping_spectrum.py` | Noise-shaped quantization spectra |
 | `exp_o02_ifilter_band_analysis.py` | In-band extraction with MATLAB-compatible `ifilter` |
-| `exp_o03_ntfperf_perfosr.py` | NTF theory and performance-vs-OSR sweep |
+| `exp_o03_ntf_and_osr_sweep.py` | NTF theory (`ntf_analyzer`) and performance-vs-OSR sweep (`sweep_performance_vs_osr`) |
 | `exp_o04_inband_weight_calibration.py` | Full-band vs in-band weight calibration on a noise-shaping SAR |
 | `exp_o05_oversampling_calibration_limits_and_diagnostics.py` | Stopband depth, tone placement limits, in-band conditioning diagnostics, and auto-frequency robustness |
 | `exp_o06_dwa_dem_vs_calibration.py` | Closed-loop 2nd-order DSM: DWA / Bi-DWA / FILO-DWA mismatch shaping vs. oversampled digital weight calibration |
@@ -142,7 +142,7 @@ python 05_debug_digital/exp_d02_cal_weight_sine.py
 ### `11_calibration/` - background calibration examples
 
 Covers PN-dither background calibration (`exp_cal01`–`exp_cal09`; start with
-[DITHER_GUIDE.md](11_calibration/DITHER_GUIDE.md)) and blind Split-ADC
+[11_calibration/README.md](11_calibration/README.md)) and blind Split-ADC
 background bit-weight calibration (`exp_cal13`).
 
 | File | Topic |
@@ -165,6 +165,6 @@ calibrators in this directory are example-only interfaces.
 The packaged examples cover zero-reference histogram INL-LUT correction
 (`exp_cal12_inl_lut_calibration.py`), polynomial/MLP fitting, frozen inference,
 original repository error models, SNDR/SFDR comparisons and combined
-bit-weight/nonlinearity correction. Read their README and theory before choosing
+bit-weight/nonlinearity correction. Read `12_foreground/README.md` before choosing
 reference captures or interpreting learned parameters. The original experiment
 numbers are retained.

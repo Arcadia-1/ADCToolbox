@@ -1,7 +1,7 @@
 """Pipeline Dither calibration from aligned, observable captures.
 
 No probe injection, plant simulation or workflow orchestration is performed here.
-See the packaged DITHER_GUIDE.md and HDC_FIXED.md for theory and model limits.
+See ``examples/11_calibration/README.md`` and ``docs/experiments/`` for theory and model limits.
 """
 from numbers import Integral
 import numpy as np
@@ -152,14 +152,15 @@ class DitherHDCTracker:
     The stage uses signed codes {-1, 0, 1}, nominal gain 2, DAC levels
     ``stage_code/2``, and a normalized backend range [-1, 1]. Three independent
     PN signs inject ``dither_peak/3 * sum(pn_signs)`` before the amplifier.
-    This is the model in HDC_FIXED.md: published gain/cubic HDC plus two
-    extensions, a one-tap memory inverse and a two-element DAC mismatch whose
-    roles are swapped according to ``selection``.
+    This implements published gain/cubic HDC plus two
+    extensions: a one-tap memory inverse and a two-element DAC mismatch whose
+    roles are swapped according to ``selection`` (see
+    ``examples/11_calibration/README.md`` and ``docs/experiments/``).
 
     Each update uses one averaging window only and replaces the active
     coefficients ``controller_latency`` samples later; windows are not averaged
     together, so estimator spread falls only with window length, by about half
-    for every +2 in ``window_log2``. On the HDC_FIXED.md model, 2^20-sample
+    for every +2 in ``window_log2``. On the ``exp_cal08_hdc_fixed.py`` model, 2^20-sample
     windows gave about 51 dB SNDR and 2^24 about 56 dB, close to the limit of
     the cubic inverse itself; at 2^24 the cubic coefficient error still
     exceeded 10% for two of three seeds. A 2^24 window lasts 0.17 s at 100 MS/s.
@@ -183,8 +184,8 @@ class DitherHDCTracker:
     Parameters
     ----------
     fixed : bool, default False
-        Use the bit-accurate fixed-point datapath of HDC_FIXED.md instead of
-        floating arithmetic.
+        Use the bit-accurate fixed-point datapath (matching ``exp_cal08_hdc_fixed.py``)
+        instead of floating arithmetic.
     window_log2 : int, default 24
         log2 of the samples in each estimation window, in [8, 30].
     dither_peak : float, default 0.2

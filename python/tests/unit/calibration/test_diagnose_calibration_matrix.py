@@ -1,8 +1,9 @@
 import numpy as np
 import pytest
 
-from adctoolbox import diagnose_calibration_matrix, ifilter
-from adctoolbox.calibration import diagnose_calibration_matrix as diagnose_from_submodule
+import adctoolbox
+from adctoolbox import ifilter
+from adctoolbox.calibration import diagnose_calibration_matrix
 
 
 def _binary_counter_matrix(n_bits=8):
@@ -18,8 +19,9 @@ def _thermometer_matrix(n_samples=4096, n_units=64, fin_bin=17, amplitude=0.49):
     return (np.arange(n_units)[None, :] < code[:, None]).astype(float)
 
 
-def test_diagnose_calibration_matrix_exported_from_top_level_and_submodule():
-    assert diagnose_calibration_matrix is diagnose_from_submodule
+def test_diagnose_calibration_matrix_exported_from_calibration_submodule():
+    assert "diagnose_calibration_matrix" in adctoolbox.calibration.__all__
+    assert adctoolbox.calibration.diagnose_calibration_matrix is diagnose_calibration_matrix
 
 
 def test_healthy_binary_matrix_reports_rank_and_binary_status():

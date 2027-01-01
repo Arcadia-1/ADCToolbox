@@ -22,12 +22,11 @@ import numpy as np
 
 from adctoolbox import (
     analyze_spectrum,
-    apply_calibration,
     apply_inl_lut,
     find_coherent_frequency,
-    fit_calibration_polynomial,
     fit_inl_lut,
 )
+from adctoolbox.calibration import apply_calibration, fit_calibration_polynomial
 
 
 def quantize_with_nonlinearity(

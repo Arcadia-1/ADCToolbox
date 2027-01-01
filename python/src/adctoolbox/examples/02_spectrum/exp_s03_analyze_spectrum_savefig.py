@@ -8,7 +8,8 @@ on the same dBFS scale (fixed FSR).
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
-from adctoolbox import analyze_spectrum, find_coherent_frequency, amplitudes_to_snr, snr_to_nsd
+from adctoolbox import analyze_spectrum, find_coherent_frequency
+from adctoolbox.fundamentals import amplitudes_to_snr, snr_to_nsd
 
 output_dir = Path(__file__).parent / "output"
 output_dir.mkdir(exist_ok=True)

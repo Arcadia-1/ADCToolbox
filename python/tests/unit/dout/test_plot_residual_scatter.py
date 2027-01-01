@@ -5,7 +5,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from adctoolbox import plot_residual_scatter
+from adctoolbox.dout import plot_residual_scatter
 
 
 def _make_adc_data(n=1024, m=6):
