@@ -146,6 +146,8 @@ def test_new_calibration_and_dem_quickref_calls():
     for rel in (
         "08_time_interleave/exp_ti03_background_ti_calibration.py",
         "10_oversampling/exp_o06_dwa_dem_vs_calibration.py",
+        "11_calibration/exp_cal01_dither_background.py",
+        "11_calibration/exp_cal08_hdc_background.py",
         "11_calibration/exp_cal13_split_adc_background.py",
         "12_foreground/exp_cal03_foreground_poly_vs_mlp.py",
         "12_foreground/exp_cal11_combined_bitweight_and_nonlin.py",
