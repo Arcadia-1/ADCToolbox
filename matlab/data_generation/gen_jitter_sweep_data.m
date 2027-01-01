@@ -29,7 +29,7 @@ rng(42, 'twister');
 for i_freq = 1:length(Fin_list)
 
     Fin = Fin_list(i_freq);
-    J = findBin(Fs, Fin, N);
+    J = findbin(Fs, Fin, N);
     Fin_actual = J/N * Fs;
 
     fprintf('[Fin] = %d MHz (J=%d, actual=%.6f MHz)\n', ...

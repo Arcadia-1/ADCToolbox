@@ -8,7 +8,7 @@ Fs = p.Results.Fs;
 e = err_data(:);
 env = abs(hilbert(e)); % envelope = |hilbert|
 
-[ENoB, SNDR, SFDR, SNR, THD, pwr, NF, h] = specPlot(env, "Fs", Fs, "label", 0); % use toolbox spectrum plot
+[ENoB, SNDR, SFDR, SNR, THD, pwr, NF, ~, h] = plotspec(env, Fs, 'label', 0); % use toolbox spectrum plot
 
 grid on;
 xlabel("Frequency (Hz)");

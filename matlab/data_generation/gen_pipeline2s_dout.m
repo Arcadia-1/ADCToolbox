@@ -31,12 +31,12 @@ w2 = 2.^((N2 - 1):-1:0);
 weights = [w1, w2];
 weights = weights / sum(weights);
 
-ENoB1 = specPlot(msb_bits*w1', "isplot", 0);
-ENoB = specPlot(dout*weights', "isplot", 0);
+ENoB1 = plotspec(msb_bits*w1', 'disp', false);
+ENoB = plotspec(dout*weights', 'disp', false);
 fprintf("[%s] [ENoB1 = %0.2f bits] [ENoB2 = %0.2f bits]\n", mfilename, ENoB1, ENoB);
 
 figure('Position', [100, 100, 800, 600]);
-ovfchk(dout, weights);
+bitchk(dout, weights);
 title_str = sprintf('2-stage Pipeline (N1=%d, G1=%d, N2=%d)', N1, G1, N2);
 title(title_str);
 

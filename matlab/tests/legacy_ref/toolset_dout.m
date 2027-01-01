@@ -10,7 +10,7 @@ function plot_files = toolset_dout(bits, outputDir, varargin)
 %
 % Optional Parameters:
 %   'Visible' - Show figures (default: false)
-%   'Order'   - Polynomial order for FGCalSine (default: 5)
+%   'Order'   - Polynomial order for wcalsin (default: 5)
 %   'Prefix'  - Filename prefix (default: 'dout')
 %
 % Outputs:
@@ -43,9 +43,9 @@ tools = {
     struct('idx', 3, 'name', 'Bit Activity', 'suffix', '3_bitActivity', ...
         'pos', [100, 100, 1000, 750], 'fn', @() bitact(bits, 'annotateExtremes', true));
     struct('idx', 4, 'name', 'Overflow Check', 'suffix', '4_overflowChk', ...
-        'pos', [100, 100, 1000, 600], 'fn', @() ovfchk(bits, w_cal));
+        'pos', [100, 100, 1000, 600], 'fn', @() bitchk(bits, w_cal));
     struct('idx', 5, 'name', 'Weight Scaling', 'suffix', '5_weightScaling', ...
-        'pos', [100, 100, 800, 600], 'fn', @() weightScaling(w_cal));
+        'pos', [100, 100, 800, 600], 'fn', @() plotwgt(w_cal));
     struct('idx', 6, 'name', 'ENoB Sweep', 'suffix', '6_ENoB_sweep', ...
         'pos', [100, 100, 800, 600], 'fn', @() bitsweep(bits, 'freq', f_cal, 'order', p.Results.Order, 'harmonic', 5, 'OSR', 1, 'winType', @hamming));
 };
