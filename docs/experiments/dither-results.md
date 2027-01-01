@@ -1,9 +1,9 @@
 # Dither experiment results and evidence
 
 The examples cover PN gain tracking, isolated error mechanisms, joint identification,
-fixed-point three-PN HDC, and architecture-specific observation controls. Their
-equations and reproduction commands ship in
-[DITHER_GUIDE.md](../../python/src/adctoolbox/examples/11_calibration/DITHER_GUIDE.md).
+fixed-point three-PN HDC, and architecture-specific observation controls. Usage and
+model limits are summarized in
+[11_calibration/README.md](../../python/src/adctoolbox/examples/11_calibration/README.md).
 The public `DitherGainTracker`, `apply_dither_gain` and `DitherHDCTracker` reuse
 the gain and HDC algorithms measured here.
 
@@ -49,8 +49,8 @@ positive headroom; this is a range check, not a full spectral qualification.
 The 2^28-window resource model uses six sample-rate multipliers, one shared
 slow multiplier, five 56-bit correlation accumulators, one serial divider and
 1456 register bits including accumulator state. This is an arithmetic budget,
-not synthesis/PPA evidence. Full assumptions and register accounting are in
-[HDC_FIXED.md](../../python/src/adctoolbox/examples/11_calibration/HDC_FIXED.md).
+not synthesis/PPA evidence (see `exp_cal08_hdc_fixed.py` and
+[11_calibration/README.md](../../python/src/adctoolbox/examples/11_calibration/README.md)).
 
 ## Physical and statistical limits
 

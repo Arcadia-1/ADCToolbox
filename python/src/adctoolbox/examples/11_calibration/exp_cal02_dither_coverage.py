@@ -4,7 +4,7 @@ Run this file directly with no arguments for a fast single-seed sweep into
 output/dither_coverage/ (refreshed when --output is omitted). Pass --full for
 all 48 continuous experiments (4 mechanisms x 2 waveforms x 2 scenarios x 3
 seeds) and --output DIR for an immutable archival run. No ideal input labels
-enter background identification. See DITHER_COVERAGE.md.
+enter background identification. See README.md.
 """
 from __future__ import annotations
 

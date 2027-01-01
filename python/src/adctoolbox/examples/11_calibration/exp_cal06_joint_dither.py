@@ -3,7 +3,7 @@
 Run directly with no arguments for a fast single-seed sweep into
 output/joint_dither/ (refreshed when --output is omitted). Pass --full for the
 full 3-seed research sweep; explicit --output DIR never overwrites a nonempty
-directory. Uses only NumPy/SciPy/Matplotlib. See JOINT_DITHER.md.
+directory. Uses only NumPy/SciPy/Matplotlib. See README.md.
 """
 from __future__ import annotations
 

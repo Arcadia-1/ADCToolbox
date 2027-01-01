@@ -1,6 +1,6 @@
 """Explicit behavioral PN mechanisms; example helpers, not public ADC APIs.
 
-See DITHER_GUIDE.md for charge assumptions, observability and hardware limits.
+See README.md for charge assumptions, observability and hardware limits.
 Only HDC exp_cal08 is fixed-point qualified; these helpers use floating words.
 """
 from __future__ import annotations

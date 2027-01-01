@@ -1,17 +1,14 @@
 # Supervised foreground correction
 
-Read packaged `12_foreground/FOREGROUND_WORKFLOWS.md` for model assumptions,
-reference construction, experiment commands and output interpretation.
-Read packaged `12_foreground/FOREGROUND_THEORY.md` for the short explanation,
-mathematics, symbol definitions and measured-hardware literature. Polynomial/MLP
+Read packaged `12_foreground/README.md` for model assumptions, reference
+construction, experiment commands, and protocol scope. Polynomial/MLP
 weights are digital correction parameters, not ADC capacitor weights or gains.
 Training needs references; frozen normal operation needs only ADC features.
-For SNDR/SFDR and bit-weight comparisons, read packaged
-`12_foreground/FOREGROUND_BITWEIGHTS.md` and run `exp_cal10_foreground_bitweights.py`.
-It distinguishes matched-reference bit fitting from separate sine calibration,
-and final-code features from internal redundant SAR decision columns.
-For both errors in one device and bit-weight plus polynomial/MLP correction,
-use `exp_cal11_combined_foreground.py` and packaged `COMBINED_FOREGROUND.md`.
+For SNDR/SFDR and bit-weight comparisons, run `exp_cal10_foreground_bitweights.py`
+(distinguishing matched-reference bit fitting from separate sine calibration,
+and final-code features from internal redundant SAR decision columns).
+For combined mismatch and nonlinearity (standalone vs. cascaded correction),
+run `exp_cal11_combined_foreground.py`.
 The primary cascade requires dedicated calibration injection at the SAR input;
 it does not assume internal weights can be identified from final codes alone.
 

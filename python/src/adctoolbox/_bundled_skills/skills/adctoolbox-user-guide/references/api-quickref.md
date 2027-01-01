@@ -68,8 +68,8 @@ DitherHDCTracker` (also available from `adctoolbox.calibration`).
   `adctoolbox[accel]` (Numba) for long captures.
 
 Use existing `11_calibration/exp_cal01_dither_background.py` and
-`exp_cal08_hdc_fixed.py` for complete simulations. `DITHER_GUIDE.md` and
-`HDC_FIXED.md` hold the physical assumptions and derivations. Other
+`exp_cal08_hdc_fixed.py` for complete simulations; see `11_calibration/README.md`
+and `docs/experiments/` for physical assumptions and derivations. Other
 architecture experiments are not interchangeable estimators.
 
 ## Histogram INL-LUT, Split-ADC, DEM/DWA & TI Background Calibration

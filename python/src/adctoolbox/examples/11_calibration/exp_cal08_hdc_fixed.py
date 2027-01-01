@@ -1,4 +1,4 @@
-"""Three-PN HDC hardware arithmetic experiment; see HDC_FIXED.md.
+"""Three-PN HDC hardware arithmetic experiment; see README.md.
 
 Run directly with no arguments for a fast 2^20-sample sweep into
 output/hdc_fixed/ (refreshed when --output is omitted). Pass --full (ideally

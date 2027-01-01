@@ -3,7 +3,7 @@
 Run directly with no arguments for a fast single-seed sweep into
 output/joint_convergence/ (refreshed when --output is omitted). Pass --full
 for the full 3-seed sweep; explicit --output DIR requires a new/empty directory.
-See JOINT_CONVERGENCE.md.
+See README.md.
 """
 from __future__ import annotations
 

@@ -142,7 +142,7 @@ python 05_debug_digital/exp_d02_cal_weight_sine.py
 ### `11_calibration/` - background calibration examples
 
 Covers PN-dither background calibration (`exp_cal01`–`exp_cal09`; start with
-[DITHER_GUIDE.md](11_calibration/DITHER_GUIDE.md)) and blind Split-ADC
+[11_calibration/README.md](11_calibration/README.md)) and blind Split-ADC
 background bit-weight calibration (`exp_cal13`).
 
 | File | Topic |

@@ -260,7 +260,8 @@ then
 
 ### 4.2 The fixed-feedback model also has a conditional charge interpretation
 
-[HDC_FIXED.md](../../python/src/adctoolbox/examples/11_calibration/HDC_FIXED.md)
+The fixed-point HDC model in
+[`exp_cal08_hdc_fixed.py`](../../python/src/adctoolbox/examples/11_calibration/exp_cal08_hdc_fixed.py)
 uses the capacitor convention
 
 \[

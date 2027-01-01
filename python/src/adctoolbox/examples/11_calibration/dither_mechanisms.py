@@ -1,7 +1,7 @@
 """Observable-only dither identification helpers for exp_cal02.
 
 These are educational behavior models, not public API or transistor models.
-See DITHER_COVERAGE.md for derivations, source attribution and limitations.
+See README.md for scope, source attribution, and limitations.
 """
 from __future__ import annotations
 
