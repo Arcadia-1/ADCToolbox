@@ -7,6 +7,68 @@ Provides rigorous checks for ADC data integrity (NaN, Inf, dimensions, etc.).
 import numpy as np
 import warnings
 
+
+def _contains_bool_or_complex(value) -> bool:
+    """Return True if value (or any nested element) is boolean or complex."""
+    if isinstance(value, np.ndarray):
+        if value.dtype == np.bool_ or np.iscomplexobj(value):
+            return True
+        if value.dtype == object:
+            return any(_contains_bool_or_complex(v) for v in value.ravel())
+        return False
+    if isinstance(value, (bool, np.bool_, complex, np.complexfloating)):
+        return True
+    if isinstance(value, (tuple, list)):
+        return any(_contains_bool_or_complex(v) for v in value)
+    raw = np.asarray(value)
+    return raw.dtype == np.bool_ or np.iscomplexobj(raw)
+
+
+def _validate_positive_int(value, name: str) -> int:
+    """Validate a positive integer scalar, rejecting booleans."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return int(value)
+
+
+def _validate_real_scalar(value, name: str) -> float:
+    """Validate a finite real numeric scalar, rejecting booleans and strings."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(f"{name} must be a finite real number, got {value!r}")
+    result = float(value)
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return result
+
+
+def _resolve_max_scale_span(max_scale_range) -> float:
+    """Resolve explicit ``max_scale_range`` (scalar peak or ``(min, max)``) to full-scale span."""
+    if _contains_bool_or_complex(max_scale_range):
+        raise ValueError(
+            f"max_scale_range must be a real positive scalar or (min, max) pair, got {max_scale_range!r}"
+        )
+    if np.ndim(max_scale_range) > 0:
+        arr = np.asarray(max_scale_range, dtype=float)
+        if arr.ndim != 1 or arr.size != 2:
+            raise ValueError(
+                f"max_scale_range sequence must have 2 elements (min, max), got shape {arr.shape}"
+            )
+        lo, hi = float(arr[0]), float(arr[1])
+        if not (np.isfinite(lo) and np.isfinite(hi)) or hi <= lo:
+            raise ValueError(
+                f"max_scale_range (min, max) must be finite with max > min, got ({lo}, {hi})"
+            )
+        return hi - lo
+
+    peak = float(max_scale_range)
+    if not np.isfinite(peak) or peak <= 0.0:
+        raise ValueError(
+            f"max_scale_range scalar peak must be finite and > 0, got {max_scale_range!r}"
+        )
+    return 2.0 * peak
+
 def _validate_basic_integrity(data, name="Data"):
     """
     Internal helper: Check basic array properties (numeric, real, finite).

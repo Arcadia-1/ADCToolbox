@@ -4,6 +4,8 @@ import numpy as np
 from scipy.signal import fftconvolve, firwin, kaiserord
 from scipy.signal.windows import blackmanharris, hann
 
+from adctoolbox.fundamentals.validate import _validate_real_scalar
+
 _MIN_STOPBAND_DB = 40.0
 _MAX_STOPBAND_DB = 200.0
 _DEFAULT_KAISER_BETA = 8.6
@@ -15,18 +17,6 @@ _DEFAULT_TAPS_PER_OSR = 16
 # in-band bits (even MASH 2-0 stage-2 at OSR=128 with 40 dB stopband) sit >1e-2.
 _PASSBAND_POWER_FRACTION_TOL = 0.002
 _CANCELLATION_FLOOR_TOL = 1e-11
-
-
-def _validate_real_scalar(value, name: str) -> float:
-    """Validate a finite real numeric scalar, rejecting booleans and strings."""
-    if isinstance(value, (bool, np.bool_)) or not isinstance(
-        value, (int, float, np.integer, np.floating)
-    ):
-        raise ValueError(f"{name} must be a finite real number; got {value!r}.")
-    result = float(value)
-    if not np.isfinite(result):
-        raise ValueError(f"{name} must be finite; got {value!r}.")
-    return result
 
 
 def _center_segments(values: np.ndarray, lengths: np.ndarray) -> np.ndarray:
