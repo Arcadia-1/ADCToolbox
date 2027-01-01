@@ -76,6 +76,10 @@ current packaged examples under `python/src/adctoolbox/examples/`.
   `08_time_interleave/exp_ti03_background_ti_calibration.py`
 - Zero-reference histogram INL-LUT calibration (smooth vs. segmented MSB jumps):
   `12_foreground/exp_cal12_inl_lut_calibration.py`
+- Supervised foreground calibration (Volterra polynomial vs. VarPro residual MLP;
+  cascaded redundant-SAR bit weights + nonlinear inverse):
+  `12_foreground/exp_cal03_foreground_poly_vs_mlp.py`,
+  `12_foreground/exp_cal11_combined_bitweight_and_nonlin.py`
 - Blind Split-ADC background bit-weight calibration (RLS vs. NLMS, wideband):
   `11_calibration/exp_cal13_split_adc_background.py`
 - NTF theory and performance-vs-OSR sweep:

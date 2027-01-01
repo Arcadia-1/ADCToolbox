@@ -162,9 +162,12 @@ calibrators in this directory are example-only interfaces.
 
 ### `12_foreground/` - foreground calibration (INL-LUT and supervised models)
 
-The packaged examples cover zero-reference histogram INL-LUT correction
-(`exp_cal12_inl_lut_calibration.py`), polynomial/MLP fitting, frozen inference,
-original repository error models, SNDR/SFDR comparisons and combined
-bit-weight/nonlinearity correction. Read `12_foreground/README.md` before choosing
-reference captures or interpreting learned parameters. The original experiment
-numbers are retained.
+Covers zero-reference histogram INL-LUT correction (`exp_cal12`) and supervised
+foreground correction (`exp_cal03`, `exp_cal11`; start with
+[12_foreground/README.md](12_foreground/README.md)).
+
+| File | Topic |
+|---|---|
+| `exp_cal03_foreground_poly_vs_mlp.py` | Volterra polynomial vs. VarPro residual MLP across dynamic settling and soft-clipping memory |
+| `exp_cal11_combined_bitweight_and_nonlin.py` | Cascaded redundant-SAR bit-weight calibration + polynomial/MLP nonlinear inverse |
+| `exp_cal12_inl_lut_calibration.py` | Zero-reference histogram INL-LUT calibration (full & compressed PWL LUT vs. polynomial fit) |

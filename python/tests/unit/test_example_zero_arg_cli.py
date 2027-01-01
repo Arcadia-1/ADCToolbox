@@ -14,10 +14,6 @@ CAL06 = importlib.import_module("adctoolbox.examples.11_calibration.exp_cal06_jo
 CAL07 = importlib.import_module("adctoolbox.examples.11_calibration.exp_cal07_joint_convergence")
 CAL08 = importlib.import_module("adctoolbox.examples.11_calibration.exp_cal08_hdc_fixed")
 CAL09 = importlib.import_module("adctoolbox.examples.11_calibration.exp_cal09_pn_architectures")
-CAL03 = importlib.import_module("adctoolbox.examples.12_foreground.exp_cal03_foreground_nonlinear")
-CAL05 = importlib.import_module("adctoolbox.examples.12_foreground.exp_cal05_foreground_excitation")
-CAL10 = importlib.import_module("adctoolbox.examples.12_foreground.exp_cal10_foreground_bitweights")
-CAL11 = importlib.import_module("adctoolbox.examples.12_foreground.exp_cal11_combined_foreground")
 
 
 def test_cal01_explicit_output_rejects_nonempty_and_repeat_runs(tmp_path):
@@ -49,7 +45,7 @@ def test_cal01_explicit_output_rejects_nonempty_and_repeat_runs(tmp_path):
     assert exc2.value.code == 2
 
 
-@pytest.mark.parametrize("mod", [CAL01, CAL02, CAL06, CAL07, CAL08, CAL09, CAL03, CAL05, CAL10, CAL11])
+@pytest.mark.parametrize("mod", [CAL01, CAL02, CAL06, CAL07, CAL08, CAL09])
 def test_explicit_output_rejects_regular_file_cleanly(mod, tmp_path):
     file_path = tmp_path / "not_a_dir.txt"
     file_path.write_text("hello", encoding="utf-8")
@@ -64,7 +60,7 @@ def test_explicit_output_rejects_broken_symlink_cleanly(tmp_path):
     broken = tmp_path / "broken_link"
     broken.symlink_to(tmp_path / "missing_target")
     with pytest.raises(SystemExit) as exc:
-        CAL03.main(["--output", str(broken)])
+        CAL01.main(["--output", str(broken)])
     assert exc.value.code == 2
     assert broken.is_symlink()
 
@@ -131,94 +127,3 @@ def test_cal09_quick_and_full_flags_and_conflict(tmp_path):
     cfg = json.loads((out / "configuration.json").read_text(encoding="utf-8"))
     assert cfg["quick"] is True
     assert cfg["seeds"] == [707]
-
-
-def test_cal05_validation_order_corrupt_baseline_recovery_and_full_flag(tmp_path, monkeypatch):
-    # Redirect CAL05's default output tree into tmp_path via monkeypatching __file__.
-    fake_script = tmp_path / "exp_cal05_foreground_excitation.py"
-    fake_script.write_text("# test stub\n", encoding="utf-8")
-    monkeypatch.setattr(CAL05, "__file__", str(fake_script))
-
-    default_baseline = tmp_path / "output" / "foreground_nonlinear"
-    default_baseline.mkdir(parents=True)
-    (default_baseline / "configuration.json").write_text("{corrupt", encoding="utf-8")
-    (default_baseline / "summary.json").write_text("[]", encoding="utf-8")
-
-    # 1. Explicit non-empty --output must fail BEFORE touching/regenerating default baseline.
-    nonempty = tmp_path / "nonempty"
-    nonempty.mkdir()
-    (nonempty / "marker.txt").write_text("keep", encoding="utf-8")
-    called = []
-    orig_cal03_main = CAL05.ex.main
-    monkeypatch.setattr(CAL05.ex, "main", lambda argv=None: called.append(argv))
-    with pytest.raises(SystemExit) as exc:
-        CAL05.main(["--output", str(nonempty)])
-    assert exc.value.code == 2
-    assert called == []
-    assert (default_baseline / "configuration.json").read_text(encoding="utf-8") == "{corrupt"
-
-    # 2. --full combined with explicit --baseline is rejected.
-    with pytest.raises(SystemExit) as exc2:
-        CAL05.main(["--full", "--baseline", str(default_baseline), "--output", str(tmp_path / "o2")])
-    assert exc2.value.code == 2
-
-    # 3. Missing explicit --baseline is rejected with exit 2.
-    with pytest.raises(SystemExit) as exc3:
-        CAL05.main(["--baseline", str(tmp_path / "missing"), "--output", str(tmp_path / "o3")])
-    assert exc3.value.code == 2
-
-    # 4. Corrupt default baseline triggers regeneration cleanly on zero-arg run.
-    def tiny_baseline(argv=None):
-        called.append(argv)
-        return orig_cal03_main([
-            *argv, "--size", "1024", "--records", "4", "--validation-records", "2",
-            "--iterations", "3", "--stride", "8", "--seeds", "11", "--plants", "static",
-        ])
-
-    monkeypatch.setattr(CAL05.ex, "main", tiny_baseline)
-    CAL05.main([])
-    assert called == [["--output", str(default_baseline)]]
-    assert (tmp_path / "output" / "foreground_excitation" / "summary.json").is_file()
-
-    # 5. Re-running with --full detects non-full default baseline and requests --full regeneration.
-    called.clear()
-    CAL05.main(["--full"])
-    assert called == [["--full", "--output", str(default_baseline)]]
-
-
-def test_cal10_validates_smooth_inputs_before_wiping_default_output(tmp_path, monkeypatch):
-    fake_script = tmp_path / "exp_cal10_foreground_bitweights.py"
-    fake_script.write_text("# test stub\n", encoding="utf-8")
-    monkeypatch.setattr(CAL10, "__file__", str(fake_script))
-
-    default_out = tmp_path / "output" / "foreground_bitweights"
-    default_out.mkdir(parents=True)
-    (default_out / "keep.txt").write_text("existing", encoding="utf-8")
-
-    bad_base = tmp_path / "bad_base"
-    bad_mix = tmp_path / "bad_mix"
-    bad_base.mkdir()
-    bad_mix.mkdir()
-    (bad_base / "configuration.json").write_text(json.dumps({"plant_model": "legacy"}), encoding="utf-8")
-    (bad_mix / "configuration.json").write_text(json.dumps({"plant_model": "legacy"}), encoding="utf-8")
-
-    with pytest.raises(ValueError, match="Legacy/custom"):
-        CAL10.main(["--smooth-baseline", str(bad_base), "--smooth-mixed", str(bad_mix)])
-    assert (default_out / "keep.txt").read_text(encoding="utf-8") == "existing"
-
-
-def test_cal03_and_cal11_strip_full_from_configuration_json(tmp_path):
-    o3 = tmp_path / "cal03"
-    CAL03.main([
-        "--output", str(o3), "--size", "1024", "--records", "4",
-        "--validation-records", "2", "--iterations", "3", "--stride", "8",
-        "--seeds", "11", "--plants", "static",
-    ])
-    assert "full" not in json.loads((o3 / "configuration.json").read_text(encoding="utf-8"))
-
-    o11 = tmp_path / "cal11"
-    CAL11.main([
-        "--output", str(o11), "--records", "4", "--validation-records", "2",
-        "--size", "1024", "--iterations", "3", "--seeds", "11", "--architectures", "binary",
-    ])
-    assert "full" not in json.loads((o11 / "configuration.json").read_text(encoding="utf-8"))

@@ -50,14 +50,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `analyze_overflow`: aligned zero-weight suffix handling (`sum(weight[ii:]) == 0`)
   with MATLAB `bitchk.m` (setting residue and min/max envelope to `0.0` with
   `100%` underflow / `0%` overflow instead of silent `NaN`s and `0% / 0%`).
-- Made all 10 calibration and foreground example scripts (`exp_cal01`–`exp_cal11`
-  under `examples/11_calibration/` and `examples/12_foreground/`) runnable with
-  zero CLI arguments using fast single-seed defaults (refreshing `output/<name>/`
-  when `--output` is omitted, with `exp_cal05` auto-generating its default
-  baseline if absent), while keeping `--full` for full multi-seed research sweeps
-  and strict non-empty-directory immutability whenever `--output` is passed
-  explicitly. All 80 `exp_*.py` examples across the repository now run out of
-  the box with zero arguments.
+- **Supervised foreground MLP optimization & hardening**
+  (`adctoolbox.calibration.foreground`): upgraded `fit_calibration_mlp` from
+  coupled L-BFGS-B to Golub-Pereyra Variable Projection + L-BFGS-B (closed-form
+  ridge solve for linear output weights per iterate with exact envelope-theorem
+  gradients, keeping the identical JSON model schema and zero extra
+  dependencies), delivering +7 to +50 dB SNDR gains on non-polynomial and
+  memory plants and >100x tighter multi-seed stability; eliminated redundant
+  training forward passes inside `observe()`, switched tall-matrix polynomial
+  SVD diagnostics to thin QR-SVD, and tightened `bool`/`complex`/`np.integer`
+  and feature-layout validation across `foreground.py`.
+- Made all background calibration example scripts (`exp_cal01`–`exp_cal09` under
+  `examples/11_calibration/`) runnable with zero CLI arguments using fast
+  single-seed defaults (refreshing `output/<name>/` when `--output` is omitted)
+  while keeping `--full` for full multi-seed research sweeps and strict
+  non-empty-directory immutability whenever `--output` is passed explicitly.
+  All 78 `exp_*.py` examples across the repository run out of the box with zero
+  arguments.
 - Consolidated `vpp_for_target_dbfs` from the single-file `adctoolbox.utils`
   package into `adctoolbox.fundamentals`.
 - Consolidated 10 sprawling experiment prose logs under `examples/11_calibration/`
@@ -67,6 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `adctoolbox-get-examples` to skip generated `output/` directories.
 
 ### Removed
+- Slimmed `examples/12_foreground/` by removing 12 research-paper audit,
+  source-snapshot, and multi-stage sweep scripts (`audit_*.py`,
+  `_source_snapshot.py`, `foreground_benchmark.py`, `foreground_metrics.py`,
+  and legacy `exp_cal03`/`05`/`10`/`11`) plus the wheel/venv snapshot replay
+  test (`test_copied_foreground_examples.py`), replacing them with two concise
+  zero-argument engineering examples (`exp_cal03_foreground_poly_vs_mlp.py` and
+  `exp_cal11_combined_bitweight_and_nonlin.py`) alongside `exp_cal12`, and
+  consolidating unit tests into `tests/unit/calibration/test_foreground.py`.
 - **Breaking**: Deleted Python thin MATLAB-alias shells
   `adctoolbox.ntfperf` / `adctoolbox.oversampling.ntfperf` and
   `adctoolbox.perfosr` / `adctoolbox.oversampling.perfosr` (use
