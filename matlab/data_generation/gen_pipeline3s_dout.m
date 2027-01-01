@@ -40,8 +40,8 @@ w3 = 2.^((N3 - 1):-1:0);
 weights = [w1, w2, w3];
 weights = weights / sum(weights);
 
-ENoB1 = specPlot(msb_bits * w1', "isplot", 0);
-ENoB = specPlot(dout * weights', "isplot", 0);
+ENoB1 = plotspec(msb_bits * w1', 'disp', false);
+ENoB = plotspec(dout * weights', 'disp', false);
 fprintf("[%s] [ENoB1 = %0.2f bits] [ENoB2 = %0.2f bits]\n", mfilename, ENoB1, ENoB);
 
 figure('Position', [100, 100, 800, 600]);

@@ -65,8 +65,8 @@ dout = cell2mat(digital_code_cells);
 weights = cell2mat(weights_cells);
 weights = weights / sum(weights); % Normalize weights
 
-ENoB1 = specPlot(digital_code_cells{1}*weights_cells{1}', "isplot", 0);
-ENoB = specPlot(dout*weights', "isplot", 0);
+ENoB1 = plotspec(digital_code_cells{1}*weights_cells{1}', 'disp', false);
+ENoB = plotspec(dout*weights', 'disp', false);
 fprintf("[%s] [ENoB1 = %0.2f bits] [ENoB2 = %0.2f bits]\n", mfilename, ENoB1, ENoB);
 
 

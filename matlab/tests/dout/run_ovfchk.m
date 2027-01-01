@@ -13,12 +13,12 @@ for k = 1:length(filesList)
     % Run wcalsin to get calibrated weights
     [weights_cal, ~, ~, ~, ~, ~] = wcalsin(read_data);
 
-    % Run ovfchk and get overflow statistics
-    [range_min, range_max, ovf_percent_zero, ovf_percent_one] = ovfchk(read_data, weights_cal);
+    % Run bitchk and get overflow statistics
+    [range_min, range_max, ovf_percent_zero, ovf_percent_one] = bitchk(read_data, weights_cal);
 
     % Create visualization plot
     figure('Position', [100, 100, 1000, 600], "Visible", verbose);
-    ovfchk(read_data, weights_cal);  % Call without outputs to generate plot
+    bitchk(read_data, weights_cal);  % Call without outputs to generate plot
     title('Overflow Check');
 
     % Save outputs

@@ -74,7 +74,7 @@ function [weight, ctot] = cdacwgt(cd, cb, cp)
 %       3. Current bit weight = cd/Ct
 %       4. Calculate load capacitance for next bit: Cl = Ct (if no bridge) or Cl = series(cb, Ct)
 %
-%   See also: cap2weight (legacy)
+%   See also: plotwgt, wcalsin
 
     % Input validation
     if nargin < 3

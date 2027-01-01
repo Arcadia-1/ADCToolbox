@@ -13,7 +13,7 @@ for k = 1:length(filesList)
     % Run wcalsin to get calibrated weights
     [weight_cal, ~, ~, ~, ~, ~] = wcalsin(read_data, 'freq', 0, 'order', 5);
     figure('Position', [100, 100, 800, 600], "Visible", verbose);
-    radix = weightScaling(weight_cal);
+    radix = plotwgt(weight_cal);
 
     % Save outputs
     subFolder = fullfile(outputDir, datasetName, mfilename);
